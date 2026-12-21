@@ -1,12 +1,12 @@
 #include "SemenovReconstruction.hpp"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace cfd {
 double initialSlope(double a,double b,const std::string& method) {
     if (method=="zero" || a*b<=0) return 0;
     if (method=="vanleer") return 2*a*b/(a+b);
-    if (method=="third") return (a+2*b)/3;
     return std::copysign(std::min(std::abs(a),std::abs(b)),a);
 }
 // CHECK: SEMENOV_LIMIT
@@ -29,23 +29,29 @@ LimitedSlopes semenovSlopes(const std::vector<double>& q,bool periodic,
                                     2*std::abs(right[i])-std::abs(s[index(i+1)]));
         return std::copysign(std::max(0.0,bound),left[i]);
     };
-    // Sequential sweeps increase feasible slopes; simultaneous sweeps
-    // use half of the distance to the current bound to keep both faces ordered.
+    // §15б.7: zero and minmod are admissible, so one sweep suffices.
+    // Van Leer can violate a shared face constraint; two sweeps suffice.
+    if (!simultaneous) {
+        const int count=start=="vanleer" ? 2 : 1;
+        for (int pass=0;pass<count;++pass) {
+            for (int i=0;i<n;++i) s[i]=limit(i);
+            ++result.passes;
+        }
+        return result;
+    }
+    // (15б.8): all increments are changed simultaneously by half the distance.
     constexpr int maxPasses=10000;
     for (int pass=0;pass<maxPasses;++pass) {
         double change=0,scale=0;
         for (int i=0;i<n;++i) {
-            const double bound=limit(i);
-            const double candidate=simultaneous ? 0.5*(s[i]+bound) : bound;
-            change=std::max(change,std::abs(candidate-s[i]));
-            scale=std::max(scale,std::abs(candidate));
-            if (simultaneous) next[i]=candidate;
-            else s[i]=candidate;
+            next[i]=0.5*(s[i]+limit(i));
+            change=std::max(change,std::abs(next[i]-s[i]));
+            scale=std::max(scale,std::abs(next[i]));
         }
-        if (simultaneous) s.swap(next);
+        s.swap(next);
         ++result.passes;
-        if (change<=1e-13*std::max(1.0,scale)) break;
+        if (change<=1e-13*std::max(1.0,scale)) return result;
     }
-    return result;
+    throw std::runtime_error("simultaneous reconstruction did not converge");
 }
 }

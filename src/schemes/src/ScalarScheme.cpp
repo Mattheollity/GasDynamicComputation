@@ -19,7 +19,6 @@ namespace {
 // CHECK: TVD_LIMITER
 double slope(double a,double b,const std::string& method) {
     if (method=="lin_godunov") return 0;
-    if (method=="lin_third") return (a+2*b)/3;
     if (a*b<=0) return 0;
     const double x=std::abs(a),y=std::abs(b);
     if (method=="tvd_superbee") return std::copysign(std::max(std::min(2*x,y),std::min(x,2*y)),a);

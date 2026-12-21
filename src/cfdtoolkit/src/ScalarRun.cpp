@@ -60,7 +60,9 @@ ResultMetrics runScalar(const RunConfig& c) {
     namespace fs=std::filesystem;
     fs::create_directories(c.output);
     fs::remove(fs::path(c.output)/"run_info.txt");
-    fs::copy_file(c.examInput,fs::path(c.output)/"input.ini",fs::copy_options::overwrite_existing);
+    const auto destination=fs::absolute(fs::path(c.output)/"input.ini");
+    if (fs::path(c.examInput).lexically_normal()!=destination.lexically_normal())
+        fs::copy_file(c.examInput,destination,fs::copy_options::overwrite_existing);
     IO().effectiveConfiguration(c.output+"/effective_config.json",c);
     const int n=static_cast<int>(c.cells);
     const double dx=(c.xMax-c.xMin)/n;
@@ -80,7 +82,9 @@ ResultMetrics runScalar(const RunConfig& c) {
             slopes=std::move(r.values);passes=r.passes;
         } else for (int i=0;i<n;++i) {
             const double a=u[i]-u[(i+n-1)%n],b=u[(i+1)%n]-u[i];
-            slopes[i]=c.scheme=="lin_third" ? (a+2*b)/3 :
+            // §15б.7: difference of reconstructed face averages.
+            slopes[i]=c.scheme=="lin_third" ?
+                (8*(u[(i+1)%n]-u[(i+n-1)%n])-(u[(i+2)%n]-u[(i+n-2)%n]))/12 :
                 initialSlope(a,b,c.scheme=="lin_godunov" ? "zero" : c.scheme=="lin_vanleer" ? "vanleer" : "minmod");
         }
     } else while (t<c.endTime-1e-14) {

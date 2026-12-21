@@ -21,7 +21,7 @@ Primitive reconstruct(Primitive c, Primitive s, double sign) {
 }
 
 }
-void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, int method) {
+void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, int method, std::size_t* passes) {
     Mesh& mesh = step.mesh;
     SimulationState& state = step.state;
     if (mesh.ghost() < 1) throw std::invalid_argument("insufficient ghost cells");
@@ -41,6 +41,7 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
         const auto sr=semenovSlopes(rho,periodic,"minmod",false);
         const auto su=semenovSlopes(u,periodic,"minmod",false);
         const auto sp=semenovSlopes(p,periodic,"minmod",false);
+        if (passes) *passes+=sr.passes+su.passes+sp.passes;
         for (int i=-g;i<n+g;++i) {
             const int j=periodic ? (i+n)%n : i-first;
             slopes[at(i)]={sr.values[j],su.values[j],sp.values[j]};

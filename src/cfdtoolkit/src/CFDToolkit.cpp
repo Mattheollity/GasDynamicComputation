@@ -325,6 +325,8 @@ public:
                  << "compiler=" << CFD_COMPILER << '\n'
                  << "flags=" << CFD_BUILD_FLAGS << '\n'
                  << "date=" << timestamp() << '\n';
+            if (config_.scheme=="semenov")
+                info << "passes=" << static_cast<const LimitedReconstructionScheme&>(*scheme_).passes() << '\n';
             if (config_.profileParts) {
                 const auto parts=static_cast<const HighOrderScheme&>(*scheme_).timings();
                 info << "profile_parts=true\n"

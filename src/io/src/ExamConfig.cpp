@@ -183,10 +183,12 @@ RunConfig IO::loadExam(const std::string& path) const {
         if (c.xMin!=0 || c.xMax!=1) input.error("xmax","scalar models use [0,1]");
         if (c.caseName=="hopf" && c.scheme!="maccormack" && c.scheme!="maccormack_k0")
             input.error("scheme","Hopf requires MacCormack");
+        if (c.scheme=="lin_third" && c.caseName!="recon_sin") input.error("scheme","lin_third is reconstruction only");
         if (c.caseName=="recon_sin" && c.endTime!=0) input.error("t_end","reconstruction only uses t_end=0");
         const auto alternating=input.optional("alternate","false");
         if (alternating!="true" && alternating!="false") input.error("alternate","expected true or false");
         c.maccormackAlternate=alternating=="true";
+        c.maccormackKappa=c.scheme=="maccormack_k0" ? 0 : 1;
         if (input.has("output_format") && input.take("output_format")!="csv")
             input.error("output_format","only csv is supported");
         if (c.checkpointEvery || !c.outputTimes.empty()) input.error("checkpoint_every","scalar runs save only final profiles");
