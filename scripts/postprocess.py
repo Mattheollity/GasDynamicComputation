@@ -16,18 +16,26 @@ def read_run(info_path):
     info = dict(line.split("=", 1) for line in info_path.read_text().splitlines())
     with (directory / "profile_final.csv").open() as stream:
         profile = list(csv.DictReader(stream))
-    errors = [abs(float(p["rho"]) - float(p["rho_exact_average"])) for p in profile]
+    scalar = "L1" in info
     n = config["cells"]
-    if config["scheme"].startswith("cross_"):
-        with (directory / "nodes_final.csv").open() as stream:
-            nodes = [float(p["x"]) for p in csv.DictReader(stream)]
-        weights = [b - a for a, b in zip(nodes, nodes[1:])]
+    if scalar:
+        l1, linf = float(info["L1"]), float(info["Linf"])
     else:
-        weights = [(config["x_max"] - config["x_min"]) / n] * n
+        errors = [abs(float(p["rho"]) - float(p["rho_exact_average"])) for p in profile]
+        if config["scheme"].startswith("cross_"):
+            with (directory / "nodes_final.csv").open() as stream:
+                nodes = [float(p["x"]) for p in csv.DictReader(stream)]
+            weights = [b - a for a, b in zip(nodes, nodes[1:])]
+        else:
+            weights = [(config["x_max"] - config["x_min"]) / n] * n
+        l1, linf = sum(e * dx for e, dx in zip(errors, weights)), max(errors)
     row = dict(scheme=config["scheme"], flux=config["solver"], test=config["case"],
                N=n, CFL=config["cfl"], t_end=config["end_time"],
-               L1=sum(e * dx for e, dx in zip(errors, weights)), Linf=max(errors),
-               cpu_s=float(info["cpu_s"]), steps=int(info["steps"]), TV_growth="")
+               L1=l1, Linf=linf, cpu_s=float(info["cpu_s"]), steps=int(info["steps"]),
+               TV_growth=info.get("TV_growth", "") if config["case"] != "recon_sin" else "",
+               scalar=scalar, kappa=config.get("kappa", 1), alternate=config.get("alternate",False),
+               energy_form=config.get("energy_form","internal"), passes=info.get("passes",""),
+               step_s=info.get("step_s",""))
     row.update(variables=config.get("variables", "characteristic"), dt_mode=config.get("dt_mode", "cfl"),
                profile_parts=info.get("profile_parts") == "true", directory=directory)
     if row["profile_parts"]:
@@ -42,18 +50,30 @@ def main():
     parser.add_argument("--results", type=Path, default=Path("results"))
     args = parser.parse_args()
     runs = [read_run(p) for p in sorted(args.raw.rglob("run_info.txt"))]
+    args.results.mkdir(parents=True, exist_ok=True)
+    with (args.results / "failures.csv").open("w", newline="") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(("run","reason"))
+        for path in sorted(args.raw.rglob("failure.txt")):
+            writer.writerow((str(path.parent.relative_to(args.raw)),path.read_text().strip()))
     if not runs:
-        parser.error("no completed exam runs")
+        parser.error("no completed exam runs; see failures.csv")
     profiling = [r for r, _ in runs if r["profile_parts"]]
     runs = [(r, p) for r, p in runs if not r["profile_parts"]]
     rows = [row for row, _ in runs]
     def canonical(r):
-        return r["variables"] == "characteristic" and not (
+        return r["variables"] == "characteristic" and not r["alternate"] and (r["kappa"] == (0 if r["scheme"]=="maccormack_k0" else 1)) and r["energy_form"] in ("internal","legacy") and not (
             r["scheme"] == "weno5" and r["test"] == "smooth" and r["dt_mode"] == "cfl")
     def label(r):
         extra = ("/" + r["variables"] if r["variables"] != "characteristic" else "")
         if r["scheme"] == "weno5" and r["test"] == "smooth":
             extra += "/" + r["dt_mode"]
+        if r["scheme"].startswith("maccormack"):
+            extra += f"/k={r['kappa']}/alt={r['alternate']}"
+        if r["scheme"].startswith("cross_"):
+            extra += "/" + r["energy_form"]
+        if r["test"]=="toro2" and r["scheme"]=="maccormack":
+            extra += f"/C={r['CFL']}"
         return r["scheme"] + "/" + r["flux"] + extra
     args.results.mkdir(parents=True, exist_ok=True)
     compare = args.results / "compare"
@@ -64,13 +84,13 @@ def main():
         writer.writerows(r for r in rows if canonical(r))
 
     # Comparison variants have their own table to keep the checker rows unambiguous.
-    for scheme in ("eno3", "weno5"):
+    for scheme in ("eno3", "weno5", "semenov", "maccormack"):
         folder = args.results / "hw" / scheme
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "variants.csv").open("w", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=(*COLUMNS, "variables", "dt_mode"), extrasaction="ignore")
+            writer = csv.DictWriter(stream, fieldnames=(*COLUMNS, "variables", "dt_mode", "kappa", "alternate", "passes", "step_s"), extrasaction="ignore")
             writer.writeheader()
-            writer.writerows(r for r in rows if r["scheme"] == scheme)
+            writer.writerows(r for r in rows if r["scheme"] == scheme or r["scheme"].startswith(scheme+"_") or (scheme=="semenov" and r["test"] in ("recon_sin","adv_step","adv_sin2")))
     if profiling:
         with (compare / "high_order_profile.csv").open("w", newline="") as stream:
             fields = (*COLUMNS, "characteristics_s", "reconstruction_s", "flux_s")
@@ -82,7 +102,7 @@ def main():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    for test in ("smooth", "sod"):
+    for test in ("smooth", "sod", "toro3", "adv_step", "adv_sin2"):
         fig, ax = plt.subplots()
         labels = sorted({label(r) for r in rows if r["test"] == test})
         if not labels:
@@ -93,7 +113,7 @@ def main():
                               key=lambda r: r["N"])
             ax.loglog([r["cpu_s"] for r in selected], [r["L1"] for r in selected],
                       "o-", label=name)
-        ax.set(xlabel="Time, s", ylabel="L1 density error")
+        ax.set(xlabel="Time, s", ylabel="L1 error")
         ax.legend()
         fig.tight_layout()
         fig.savefig(compare / f"work_precision_{test}.png", dpi=150)
@@ -114,7 +134,7 @@ def main():
         for name in sorted({label(r) for r in rows if r["test"] == test}):
             selected = sorted((r for r in rows if r["test"] == test and label(r) == name), key=lambda r:r["N"])
             ax.loglog([r["N"] for r in selected], [r["L1"] for r in selected], "o-", label=name)
-        ax.set(xlabel="N", ylabel="L1 density error")
+        ax.set(xlabel="N", ylabel="L1 error")
         ax.legend()
         fig.tight_layout()
         fig.savefig(compare / f"convergence_{test}.png", dpi=150)
@@ -122,9 +142,26 @@ def main():
 
     for row, profile in runs:
         test = row["test"]
-        group = (args.results / "hw" / row["scheme"] if row["scheme"] in ("eno3", "weno5")
+        group = (args.results / "hw" / row["scheme"] if row["scheme"] in ("eno3", "weno5", "semenov", "maccormack")
                  else args.results / ("toro" if test.startswith("toro") else test))
         group.mkdir(exist_ok=True)
+        if row["scalar"]:
+            if test in ("adv_step","adv_sin2","recon_sin"):
+                group=args.results/"hw"/"semenov"
+            elif row["scheme"].startswith("maccormack"):
+                group=args.results/"hw"/"maccormack"
+            group.mkdir(parents=True,exist_ok=True)
+            fig, ax=plt.subplots()
+            x=[float(p["x"]) for p in profile]
+            if test=="recon_sin":
+                ax.plot(x,[float(p["error"]) for p in profile],label="reconstruction error")
+            else:
+                ax.plot(x,[float(p["u"]) for p in profile],label="numerical")
+                ax.plot(x,[float(p["u_exact"]) for p in profile],"--",label="exact")
+            ax.set_xlabel("x"); ax.legend(); fig.tight_layout()
+            fig.savefig(group/f'{test}_{row["scheme"]}_N{row["N"]}.png',dpi=120)
+            plt.close(fig)
+            continue
         diagnostics = row["directory"] / "reconstruction.csv"
         has_weights = diagnostics.exists()
         fig, axes = plt.subplots(4 if has_weights else 3, 1, sharex=True, figsize=(7, 9))
@@ -143,7 +180,7 @@ def main():
             axes[-1].legend(loc="upper right", ncol=3)
         axes[-1].set_xlabel("x")
         fig.tight_layout()
-        fig.savefig(group / f'{test}_{row["scheme"]}_{row["flux"]}_N{row["N"]}_C{row["CFL"]}_{row["variables"]}_{row["dt_mode"]}.png', dpi=120)
+        fig.savefig(group / f'{test}_{row["scheme"]}_{row["flux"]}_N{row["N"]}_C{row["CFL"]}_{row["variables"]}_{row["dt_mode"]}_k{row["kappa"]}_alt{row["alternate"]}_{row["energy_form"]}.png', dpi=120)
         plt.close(fig)
     # Machine information is recorded on the compute node by the run script.
     if not (compare / "machine.txt").exists():
