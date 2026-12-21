@@ -8,6 +8,7 @@ namespace {
 double minmod(double a, double b) {
     return a*b <= 0 ? 0 : std::copysign(std::min(std::abs(a), std::abs(b)), a);
 }
+// CHECK: KOLGAN_RECON
 Primitive slope(Primitive a, Primitive b, Primitive c) {
     return {minmod(b.density-a.density,c.density-b.density),
         minmod(b.velocity-a.velocity,c.velocity-b.velocity),
@@ -142,6 +143,7 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
         }
         return;
     }
+    // CHECK: GKR_PREDICTOR
     if(method==2) {
         for(int i=0;i<n;++i) {
             Primitive left=reconstruct(original[at(i)],slopes[at(i)],-0.5,physics);

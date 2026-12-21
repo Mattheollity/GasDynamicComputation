@@ -72,12 +72,16 @@ public:
     std::vector<double> numbers(const std::string& key) {
         std::istringstream stream(take(key));
         std::vector<double> values;
-        double value;
-        while (stream >> value) {
-            if (!std::isfinite(value)) error(key, "expected finite numbers");
+        std::string token;
+        while (stream >> token) {
+            std::istringstream parser(token);
+            double value;
+            std::string extra;
+            if (!(parser >> value) || !std::isfinite(value) || parser >> extra)
+                error(key, "expected finite numbers");
             values.push_back(value);
         }
-        if (!stream.eof() || values.empty()) error(key, "expected a list of numbers");
+        if (values.empty()) error(key, "expected a list of numbers");
         return values;
     }
 
@@ -171,10 +175,31 @@ RunConfig IO::loadExam(const std::string& path) const {
     if (c.xMax <= c.xMin) input.error("xmax", "must exceed xmin");
     if ((c.boundary == "periodic") != (c.rightBoundary == "periodic"))
         input.error("bc_right", "periodicity requires both boundaries");
-    if (c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
+    const bool cross = c.scheme == "cross_q0" || c.scheme == "cross_q1" ||
+        c.scheme == "cross_q2" || c.scheme == "cross_q12";
+    if (!cross && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
         input.error("scheme", "unknown or not yet lecture-verified scheme");
-    if (c.solver != "exact" && c.solver != "hll")
+    if (cross) {
+        if (c.solver != "none") input.error("flux", "cross scheme requires none");
+        if (c.boundary != c.rightBoundary) input.error("bc_right", "cross needs matching boundaries");
+        c.viscosityLinear = (c.scheme == "cross_q1" || c.scheme == "cross_q12") ? 1 : 0;
+        c.viscosityQuadratic = (c.scheme == "cross_q2" || c.scheme == "cross_q12") ? 2 : 0;
+        if (input.has("viscosity_linear")) c.viscosityLinear = input.number("viscosity_linear");
+        if (input.has("viscosity_quadratic")) c.viscosityQuadratic = input.number("viscosity_quadratic");
+        if (c.viscosityLinear < 0) input.error("viscosity_linear", "must be nonnegative");
+        if (c.viscosityQuadratic < 0) input.error("viscosity_quadratic", "must be nonnegative");
+    } else if (c.solver != "exact" && c.solver != "hll") {
         input.error("flux", "unknown or not yet implemented Riemann solver");
+    }
+    if (input.has("output_format") && input.take("output_format") != "csv")
+        input.error("output_format", "only csv is currently supported");
+    const auto reconstruction = c.scheme == "gk" || c.scheme == "gkr" ? "minmod" : "none";
+    if (input.has("recon") && input.take("recon") != reconstruction)
+        input.error("recon", "not available for this scheme");
+    if (input.has("limiter") && input.take("limiter") != reconstruction)
+        input.error("limiter", "not available for this scheme");
+    if (input.has("time") && input.take("time") != "euler")
+        input.error("time", "RK3 will be enabled with the lecture ENO/WENO schemes");
     for (double t : c.outputTimes)
         if (t < 0 || t > c.endTime) input.error("output_times", "outside time interval");
     lectureInitial(c, input);

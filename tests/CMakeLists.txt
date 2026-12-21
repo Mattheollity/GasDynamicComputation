@@ -28,3 +28,9 @@ if(Python3_Interpreter_FOUND)
         ${CMAKE_CURRENT_SOURCE_DIR}/numerical_regression.py
         $<TARGET_FILE:cfdtoolkit> ${PROJECT_SOURCE_DIR}/examples/task)
 endif()
+
+if(Python3_Interpreter_FOUND)
+    add_test(NAME exam_contract COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/exam_contract.py
+        $<TARGET_FILE:cfdtoolkit> ${PROJECT_SOURCE_DIR}/inputs)
+endif()

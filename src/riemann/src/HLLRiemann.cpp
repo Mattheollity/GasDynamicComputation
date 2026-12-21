@@ -2,6 +2,7 @@
 #include <algorithm>
 namespace cfd {
 HLLRiemann::HLLRiemann(const Physics& physics) : physics_(physics) {}
+// CHECK: RIEMANN_HLL
 Conservative HLLRiemann::interfaceFlux(Primitive left, Primitive right) const {
     const double sLeft = std::min(left.velocity - physics_.soundSpeed(left),
         right.velocity - physics_.soundSpeed(right));

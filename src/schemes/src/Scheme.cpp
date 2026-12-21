@@ -7,6 +7,7 @@
 #endif
 namespace cfd {
 Scheme::Scheme(const Physics& physics, const Riemann& riemann) : physics_(physics), riemann_(riemann) {}
+// CHECK: CFL_DT
 double Scheme::stableDt(const Mesh& mesh, const SimulationState& state, double cfl) const {
     double result = 1e300;
     for (int i = 0; i < mesh.cells(); ++i) {

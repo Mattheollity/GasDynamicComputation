@@ -58,6 +58,15 @@ std::unique_ptr<Boundary> makeBoundary(const std::string& type, const std::strin
     if(type=="reflect") return std::make_unique<ReflectBoundary>();
     throw std::invalid_argument("unknown boundary");
 }
+bool isCross(const std::string& scheme) {
+    return scheme == "vnr" || scheme.rfind("cross_q", 0) == 0;
+}
+// CHECK: RIEMANN_FACTORY
+const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll) {
+    if (config.solver == "exact" || (config.solver == "none" && isCross(config.scheme))) return exact;
+    if (config.solver == "hll") return hll;
+    throw std::invalid_argument("unsupported Riemann solver");
+}
 std::string timestamp() {
     const auto now=std::chrono::system_clock::now();
     const std::time_t t=std::chrono::system_clock::to_time_t(now);
@@ -136,10 +145,9 @@ public:
         mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells)),
         initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
         exactRiemann_(physics_),hllRiemann_(physics_),
-        riemann_(config_.solver == "hll" ? static_cast<const Riemann&>(hllRiemann_) : static_cast<const Riemann&>(exactRiemann_)),
+        riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
-        if(config_.solver != "exact" && config_.solver != "hll") throw std::invalid_argument("unsupported Riemann solver");
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
         else if(config_.scheme=="gk") scheme_=std::make_unique<GodunovKolganScheme>(physics_,riemann_);
         else if(config_.scheme=="gkr") scheme_=std::make_unique<GodunovKolganRodionovScheme>(physics_,riemann_);
@@ -147,7 +155,7 @@ public:
         else if(config_.scheme=="weno") scheme_=std::make_unique<WENOScheme>(physics_,riemann_);
         else if(config_.scheme=="limited") scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
         else if(config_.scheme=="maccormack") scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_);
-        else if(config_.scheme=="vnr") scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
+        else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
         else throw std::invalid_argument("unknown scheme");
         boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
         config_.left=initial_.leftState();
@@ -167,7 +175,7 @@ public:
             config_.output=candidate.string();
         }
         fs::create_directories(config_.output);
-        const bool cross=config_.scheme=="vnr";
+        const bool cross=isCross(config_.scheme);
         SimulationState state= cross ? initializer_.createLagrangian(initial_,mesh_,physics_)
                                      : initializer_.create(initial_,mesh_,physics_);
         if(cross) {
@@ -208,7 +216,10 @@ public:
             fs::copy_file(fs::path(rootDirectory)/configName,branch/"effective_config.json");
         }
         if (!config_.examInput.empty()) {
-            fs::copy_file(config_.examInput, fs::path(config_.output)/"input.ini", fs::copy_options::overwrite_existing);
+            const auto destination = fs::absolute(fs::path(config_.output)/"input.ini");
+            if (fs::path(config_.examInput).lexically_normal() != destination.lexically_normal())
+                fs::copy_file(config_.examInput, destination, fs::copy_options::overwrite_existing);
+            fs::remove(fs::path(config_.output)/"run_info.txt");
         } else archiveParameters(rootDirectory,config_.taskDirectory,
             config_.resumeDirectory.empty()?"parameters_initial":("parameters_resume_step_"+std::to_string(config_.resumeStep)));
         struct Writer final : Output {
@@ -220,22 +231,31 @@ public:
             std::size_t offset;
             std::size_t every;
             std::size_t writes=0;
+            double ioSeconds=0;
+            double finalTime;
+            bool exam;
             Writer(SimulationOutput& o, IO& i, const std::string& d, bool c,
-                   std::string method,std::size_t start,std::size_t interval)
-                :output(o),io(i),directory(d),cross(c),scheme(std::move(method)),offset(start),every(interval){}
+                   std::string method,std::size_t start,std::size_t interval,double end,bool examMode)
+                :output(o),io(i),directory(d),cross(c),scheme(std::move(method)),offset(start),every(interval),finalTime(end),exam(examMode){}
             void checkpoint(const Mesh& mesh,const SimulationState& state,std::size_t step) override {
                 const std::size_t absolute=offset+step;
-                if(every && absolute%every==0)saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
+                if(every && absolute%every==0) {
+                    const auto begin=std::chrono::steady_clock::now();
+                    saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
+                    ioSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+                }
             }
             void write(const Mesh& mesh,const SimulationState& state) override {
-                const std::string suffix=timeName(state.time)+".csv";
+                const auto begin=std::chrono::steady_clock::now();
+                const std::string suffix=exam && state.time==finalTime ? "final.csv" : "t_"+timeName(state.time)+".csv";
                 if(cross) {
-                    output.saveLagrangian(directory+"/profile_t_"+suffix,mesh,state);
-                    output.saveLagrangianNodes(directory+"/nodes_t_"+suffix,mesh,state);
-                } else output.save(directory+"/profile_t_"+suffix,state);
+                    output.saveLagrangian(directory+"/profile_"+suffix,mesh,state);
+                    output.saveLagrangianNodes(directory+"/nodes_"+suffix,mesh,state);
+                } else output.save(directory+"/profile_"+suffix,state);
                 ++writes;
+                ioSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
             }
-        } writer(output_,io_,config_.output,cross,config_.scheme,stepOffset,config_.checkpointEvery);
+        } writer(output_,io_,config_.output,cross,config_.scheme,stepOffset,config_.checkpointEvery,config_.endTime,!config_.examInput.empty());
         if(config_.checkpointEvery) saveCheckpoint(config_.output,grid,state,cross,stepOffset,config_.scheme);
         SolveParameters parameters;
         parameters.startTime=config_.startTime;
@@ -265,7 +285,25 @@ public:
         ComputationTask task{grid, state, parameters};
         const std::size_t steps = cross ? scheme_->solve(task)
                                         : bounded.solve(task);
-        const double computeSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-computeStart).count();
+        const double computeSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-computeStart).count()-writer.ioSeconds;
+        if (!config_.examInput.empty()) {
+            ResultMetrics result;
+            result.steps=steps;
+            result.time=state.time;
+            result.computeSeconds=computeSeconds;
+            result.outputDirectory=config_.output;
+            result.wallSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            // CHECK: RUN_META
+            std::ofstream info(fs::path(config_.output)/"run_info.txt");
+            info << std::setprecision(17) << "cpu_s=" << computeSeconds << '\n'
+                 << "steps=" << steps << '\n'
+                 << "commit=" << CFD_GIT_COMMIT << '\n'
+                 << "compiler=" << CFD_COMPILER << '\n'
+                 << "flags=" << CFD_BUILD_FLAGS << '\n'
+                 << "date=" << timestamp() << '\n';
+            if (!info) throw std::runtime_error("cannot write run metadata");
+            return result;
+        }
         if(cross) {
             output_.saveLagrangian(config_.output+"/profile_final.csv",grid,state);
             output_.saveLagrangianNodes(config_.output+"/nodes_final.csv",grid,state);

@@ -84,6 +84,7 @@ void IO::effectiveConfiguration(const std::string& path, const RunConfig& config
     out << "  \"scheme\": \"" << config.scheme << "\",\n";
     out << "  \"solver\": \"" << config.solver << "\",\n";
     out << "  \"boundary\": \"" << config.boundary << "\",\n";
+    out << "  \"boundary_right\": \"" << (config.rightBoundary.empty() ? config.boundary : config.rightBoundary) << "\",\n";
     out << "  \"gamma\": " << config.gamma << ",\n";
     out << "  \"cfl\": " << config.cfl << ",\n";
     out << "  \"viscosity_linear\": " << config.viscosityLinear << ",\n";

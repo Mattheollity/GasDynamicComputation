@@ -23,6 +23,7 @@ double CrossScheme::stableDt(const Mesh& mesh, const SimulationState& s, double 
     }
     return dt;
 }
+// CHECK: CROSS_STEP
 void CrossScheme::evaluate(Step& step) const {
     Mesh& mesh=step.mesh;
     SimulationState& s=step.state;
@@ -37,6 +38,7 @@ void CrossScheme::evaluate(Step& step) const {
             p[i]=(physics_.gamma()-1)*density*e;
             double sound=std::sqrt(physics_.gamma()*p[i]/density);
             double compression=std::max(0.0,s.velocity[i]-s.velocity[i+1]);
+            // CHECK: ART_VISC
             q[i]=density*compression*(linear_*sound+quadratic_*compression);
         }
         std::fill(a.begin(),a.end(),0.0);

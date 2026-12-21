@@ -46,6 +46,7 @@ double ExactRiemann::guess(Primitive left, Primitive right) const {
     return std::max(1e-14, std::pow(numerator / denominator, 1.0 / power));
 }
 
+// CHECK: RIEMANN_EXACT
 double ExactRiemann::pressureStar(Primitive left, Primitive right, int& iterations) const {
     const double separation = right.velocity - left.velocity;
     const double limit = 2.0 * (physics_.soundSpeed(left) + physics_.soundSpeed(right))
