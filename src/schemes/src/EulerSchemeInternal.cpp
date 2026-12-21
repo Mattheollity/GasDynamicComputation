@@ -30,8 +30,8 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
     auto at=[g](int i){return static_cast<std::size_t>(i+g);};
     for(int i=-g;i<n+g;++i) original[at(i)]=physics.primitive({state.density[i],state.momentum[i],state.energy[i]});
     centers=original;
+    const bool periodic=dynamic_cast<const PeriodicBoundary*>(step.boundary)!=nullptr;
     if(method==3) {
-        const bool periodic=dynamic_cast<const PeriodicBoundary*>(step.boundary)!=nullptr;
         const int first=periodic ? 0 : -g, count=periodic ? n : n+2*g;
         std::vector<double> rho(count),u(count),p(count);
         for (int j=0;j<count;++j) {
@@ -51,21 +51,30 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
     }
     // CHECK: GKR_PREDICTOR
     if(method==2) {
+        SimulationState predicted(n,g,false);
         for(int i=0;i<n;++i) {
-            Primitive left=reconstruct(original[at(i)],slopes[at(i)],-0.5);
-            Primitive right=reconstruct(original[at(i)],slopes[at(i)],0.5);
-            const Conservative u=physics.conserve(original[at(i)]),fl=physics.flux(left),fr=physics.flux(right);
-            double f=0.5*step.dt/mesh.dx(i);
-            centers[at(i)]=physics.primitive({u.density-f*(fr.density-fl.density),
-                u.momentum-f*(fr.momentum-fl.momentum),u.energy-f*(fr.energy-fl.energy)});
+            const Primitive left=reconstruct(original[at(i)],slopes[at(i)],-0.5);
+            const Primitive right=reconstruct(original[at(i)],slopes[at(i)],0.5);
+            const Conservative fl=physics.flux(left),fr=physics.flux(right);
+            const double f=0.5*step.dt/mesh.dx(i);
+            predicted.density[i]=state.density[i]-f*(fr.density-fl.density);
+            predicted.momentum[i]=state.momentum[i]-f*(fr.momentum-fl.momentum);
+            predicted.energy[i]=state.energy[i]-f*(fr.energy-fl.energy);
+            centers[at(i)]=physics.primitive({predicted.density[i],predicted.momentum[i],predicted.energy[i]});
+        }
+        if (step.boundary) {
+            step.boundary->apply(predicted,mesh);
+            for (int i : {-1,n})
+                centers[at(i)]=physics.primitive({predicted.density[i],predicted.momentum[i],predicted.energy[i]});
         }
     }
     std::vector<Conservative> flux(n+1);
-    for(int i=0;i<=n;++i) {
+    for(int i=0;i<(periodic ? n : n+1);++i) {
         Primitive left=reconstruct(centers[at(i-1)],slopes[at(i-1)],0.5);
         Primitive right=reconstruct(centers[at(i)],slopes[at(i)],-0.5);
         flux[static_cast<std::size_t>(i)]=riemann.interfaceFlux(left,right);
     }
+    if (periodic) flux[n]=flux[0];
     for(int i=0;i<n;++i) {
         const double factor=step.dt/mesh.dx(i);
         state.density[i]-=factor*(flux[i+1].density-flux[i].density);

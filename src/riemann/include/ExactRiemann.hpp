@@ -11,7 +11,7 @@ private:
     struct WaveFunction { double value; double derivative; };
     WaveFunction wave(double pressure, Primitive state) const;
     double guess(Primitive left, Primitive right) const;
-    double pressureStar(Primitive left, Primitive right, int& iterations) const;
+    double pressureStar(Primitive left, Primitive right, double initialGuess, int& iterations) const;
     double starDensity(double pressure, Primitive state) const;
     const Physics& physics_;
 };
