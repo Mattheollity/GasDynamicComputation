@@ -148,6 +148,36 @@ def main():
         fig.savefig(compare / f"convergence_{test}.png", dpi=150)
         plt.close(fig)
 
+    # §15.10: width in cells between 10% and 90% of the exact density jump.
+    # Exact pressure changes at the shock but not at the contact.
+    with (compare/"sod_wave_widths.csv").open("w",newline="") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(("scheme","flux","N","CFL","contact_cells","shock_cells","density_overshoot"))
+        for r,p in runs:
+            if r["test"]!="sod" or r["scheme"].startswith("cross_"):
+                continue
+            rho=[float(v["rho"]) for v in p]
+            exact=[float(v["rho_exact"]) for v in p]
+            pressure=[float(v["p_exact"]) for v in p]
+            candidates=range(len(p)//2,len(p)-1)
+            shock=max(candidates,key=lambda i:abs(pressure[i+1]-pressure[i]))
+            contacts=[i for i in candidates if i<shock and pressure[i]==pressure[i+1]]
+            if not contacts:
+                continue
+            contact=max(contacts,key=lambda i:abs(exact[i+1]-exact[i]))
+            if exact[contact]==exact[contact+1]:
+                continue
+            split=(shock+contact)//2
+            def width(i,first,last):
+                lo,hi=sorted((exact[i],exact[i+1]))
+                a,b=lo+.1*(hi-lo),lo+.9*(hi-lo)
+                return sum(a<=v<=b for v in rho[first:last])
+            # Restrict the contact to the region after the rarefaction.
+            start=contact
+            while start>0 and pressure[start-1]==pressure[contact]:
+                start-=1
+            writer.writerow((r["scheme"],r["flux"],r["N"],r["CFL"],
+                width(contact,start,split+1),width(shock,split+1,len(rho)),max(0,max(rho)-max(exact))))
     # All Euler methods together on the required N=200 Sod comparison.
     selected=[(r,p) for r,p in runs if r["test"]=="sod" and r["N"]==200 and canonical(r)
               and r["scheme"] in ("godunov","gk","gkr","semenov","eno3","weno5","maccormack")]
@@ -168,7 +198,7 @@ def main():
                  else args.results / ("toro" if test.startswith("toro") else test))
         if row["scheme"]=="maccormack_k0":
             group=args.results/"hw"/"maccormack"
-        group.mkdir(exist_ok=True)
+        group.mkdir(parents=True,exist_ok=True)
         if row["scalar"]:
             if test in ("adv_step","adv_sin2","recon_sin"):
                 group=args.results/"hw"/"semenov"
