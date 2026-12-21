@@ -202,6 +202,9 @@ RunConfig IO::loadExam(const std::string& path) const {
     if (cross) {
         if (c.solver != "none") input.error("flux", "cross scheme requires none");
         if (c.boundary != c.rightBoundary) input.error("bc_right", "cross needs matching boundaries");
+        c.crossEnergy=input.optional("energy_form","internal");
+        if (c.crossEnergy!="internal" && c.crossEnergy!="divergence" && c.crossEnergy!="weighted")
+            input.error("energy_form","expected internal, divergence or weighted");
         c.viscosityLinear = (c.scheme == "cross_q1" || c.scheme == "cross_q12") ? 1 : 0;
         c.viscosityQuadratic = (c.scheme == "cross_q2" || c.scheme == "cross_q12") ? 2 : 0;
         if (input.has("viscosity_linear")) c.viscosityLinear = input.number("viscosity_linear");

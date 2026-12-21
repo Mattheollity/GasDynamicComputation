@@ -9,5 +9,6 @@ struct Step {
     double dt;
     const Boundary* boundary = nullptr;
     std::size_t index = 0;
+    double previousDt = 0;
 };
 }

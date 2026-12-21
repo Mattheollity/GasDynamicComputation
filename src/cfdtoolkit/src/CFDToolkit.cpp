@@ -168,7 +168,7 @@ public:
         else if(config_.scheme=="weno" || config_.scheme=="weno5") scheme_=std::make_unique<WENOScheme>(physics_,riemann_,config_.characteristic);
         else if((config_.scheme=="limited" || config_.scheme=="semenov")) scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
         else if(config_.scheme.rfind("maccormack",0)==0) scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_,config_.maccormackKappa,config_.maccormackAlternate);
-        else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
+        else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic",config_.crossEnergy);
         else throw std::invalid_argument("unknown scheme");
         boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
         if (config_.profileParts) static_cast<HighOrderScheme&>(*scheme_).enableProfiling();

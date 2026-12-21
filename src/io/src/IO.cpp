@@ -91,6 +91,7 @@ void IO::effectiveConfiguration(const std::string& path, const RunConfig& config
     out << "  \"dt_mode\": \"" << (config.spatial5TimeStep ? "spatial5" : "cfl") << "\",\n";
     out << "  \"gamma\": " << config.gamma << ",\n";
     out << "  \"cfl\": " << config.cfl << ",\n";
+    out << "  \"energy_form\": \""<<config.crossEnergy<<"\",\n";
     out << "  \"viscosity_linear\": " << config.viscosityLinear << ",\n";
     out << "  \"viscosity_quadratic\": " << config.viscosityQuadratic << ",\n";
     out << "  \"cells\": " << config.cells << ",\n";

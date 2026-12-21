@@ -21,6 +21,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
     SimulationState& state = task.state;
     const SolveParameters& p = task.parameters;
     std::size_t steps = 0;
+    double previousDt=0;
     if (!std::isfinite(p.startTime) || !std::isfinite(p.endTime) || p.endTime < p.startTime ||
         !std::isfinite(p.minDt) || !std::isfinite(p.maxDt) || p.minDt < 0 || p.maxDt <= 0 ||
         p.minDt > p.maxDt || !std::isfinite(p.cfl) || p.cfl <= 0 || p.threads <= 0)
@@ -46,7 +47,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
             if (!std::isfinite(dt) || dt <= 0 || (dt < p.minDt && remaining > p.minDt))
                 throw std::runtime_error("time step below minimum");
             if (!p.retryRejectedSteps) {
-                Step step{mesh,state,dt,nullptr,p.stepOffset+steps};
+                Step step{mesh,state,dt,nullptr,p.stepOffset+steps,previousDt};
                 evaluate(step);
             } else {
                 // A rejected step must leave both the physical state and the moving mesh unchanged.
@@ -58,7 +59,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
                 }
                 for (;;) {
                     try {
-                        Step step{mesh, state, dt, nullptr, p.stepOffset+steps};
+                        Step step{mesh, state, dt, nullptr, p.stepOffset+steps,previousDt};
                         evaluate(step);
                         break;
                     } catch (const std::domain_error&) {
@@ -75,6 +76,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
                     }
                 }
             }
+            previousDt=dt;
             state.time += dt;
             ++steps;
             if (p.output) p.output->checkpoint(mesh, state, steps);
