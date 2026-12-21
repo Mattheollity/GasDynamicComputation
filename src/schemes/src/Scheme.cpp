@@ -45,6 +45,10 @@ std::size_t Scheme::solve(ComputationTask& task) const {
             double dt = std::min({stableDt(mesh, state, p.cfl), p.maxDt, remaining});
             if (!std::isfinite(dt) || dt <= 0 || (dt < p.minDt && remaining > p.minDt))
                 throw std::runtime_error("time step below minimum");
+            if (!p.retryRejectedSteps) {
+                Step step{mesh,state,dt,nullptr,p.stepOffset+steps};
+                evaluate(step);
+            } else {
             // A rejected step must leave both the physical state and the moving mesh unchanged.
             const SimulationState saved = state;
             std::vector<double> faces;
@@ -54,7 +58,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
             }
             for (;;) {
                 try {
-                    Step step{mesh, state, dt};
+                    Step step{mesh, state, dt, nullptr, p.stepOffset+steps};
                     evaluate(step);
                     break;
                 } catch (const std::domain_error&) {
@@ -69,6 +73,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
                         dt < 1e-14 * std::max(1.0, std::abs(state.time)))
                         throw std::runtime_error("step rejected: minimum time step reached");
                 }
+            }
             }
             state.time += dt;
             ++steps;

@@ -268,6 +268,8 @@ public:
         parameters.endTime=config_.endTime;
         parameters.cfl=config_.cfl;
         if(config_.spatial5TimeStep) parameters.cfl*=std::pow(grid.dx(),2.0/3);
+        parameters.retryRejectedSteps=config_.examInput.empty();
+        parameters.stepOffset=stepOffset;
         parameters.minDt=config_.minDt;
         parameters.maxDt=config_.maxDt;
         parameters.threads=config_.threads;

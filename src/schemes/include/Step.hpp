@@ -8,5 +8,6 @@ struct Step {
     SimulationState& state;
     double dt;
     const Boundary* boundary = nullptr;
+    std::size_t index = 0;
 };
 }
