@@ -14,3 +14,4 @@ cmake --build build -j "${SLURM_CPUS_PER_TASK}"
 mkdir -p results/compare
 { hostname; uname -a; lscpu; c++ --version; } > results/compare/machine.txt
 python3 scripts/run_exam.py "$@"
+python3 scripts/run_exam.py "$@" --profile

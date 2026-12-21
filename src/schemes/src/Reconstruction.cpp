@@ -16,7 +16,7 @@ double square(double x) { return x*x; }
 
 // CHECK: ENO3_RECON
 int enoStencil(const Stencil& q) {
-    // (21.10 in the text: §21.10 algorithm) two sequential comparisons.
+    // §21.10 two sequential comparisons.
     const double d0 = q[0]-2*q[1]+q[2];
     const double d1 = q[1]-2*q[2]+q[3];
     const double d2 = q[2]-2*q[3]+q[4];
