@@ -211,6 +211,10 @@ RunConfig IO::loadExam(const std::string& path) const {
         if (dtMode != "cfl" && dtMode != "spatial5")
             input.error("dt_mode", "expected cfl or spatial5");
         c.spatial5TimeStep = dtMode == "spatial5";
+        const auto profile = input.optional("profile_parts", "false");
+        if(profile != "true" && profile != "false")
+            input.error("profile_parts", "expected true or false");
+        c.profileParts = profile == "true";
     }
     for (double t : c.outputTimes)
         if (t < 0 || t > c.endTime) input.error("output_times", "outside time interval");

@@ -163,6 +163,7 @@ public:
         else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
         else throw std::invalid_argument("unknown scheme");
         boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
+        if (config_.profileParts) static_cast<HighOrderScheme&>(*scheme_).enableProfiling();
         config_.left=initial_.leftState();
         config_.right=initial_.rightState();
     }
@@ -296,6 +297,9 @@ public:
                                         : bounded.solve(task);
         const double computeSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-computeStart).count()-writer.ioSeconds;
         if (!config_.examInput.empty()) {
+            if (isHighOrder(config_.scheme))
+                static_cast<const HighOrderScheme&>(*scheme_).writeDiagnostics(state,grid,*boundary_,
+                    config_.output+"/reconstruction.csv");
             ResultMetrics result;
             result.steps=steps;
             result.time=state.time;
@@ -310,6 +314,13 @@ public:
                  << "compiler=" << CFD_COMPILER << '\n'
                  << "flags=" << CFD_BUILD_FLAGS << '\n'
                  << "date=" << timestamp() << '\n';
+            if (config_.profileParts) {
+                const auto parts=static_cast<const HighOrderScheme&>(*scheme_).timings();
+                info << "profile_parts=true\n"
+                     << "characteristics_s=" << parts.characteristics << '\n'
+                     << "reconstruction_s=" << parts.reconstruction << '\n'
+                     << "flux_s=" << parts.flux << '\n';
+            }
             if (!info) throw std::runtime_error("cannot write run metadata");
             return result;
         }

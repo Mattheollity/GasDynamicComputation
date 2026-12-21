@@ -4,6 +4,9 @@
 #include <array>
 #include <vector>
 #include <stdexcept>
+#include <chrono>
+#include <fstream>
+#include <iomanip>
 
 namespace cfd {
 namespace {
@@ -29,14 +32,27 @@ Conservative reconstruct(const std::array<Conservative,6>& stencil, bool right,
             reconstructFace(energy,method)};
 }
 
-// CHECK: POSITIVITY
-Primitive faceState(const Physics& physics, Conservative edge, Conservative mean) {
-    // (22.7): shrink the deviation from the cell average only if needed.
+// (22.7): use one theta for both faces of a cell. In addition to
+// the edge states, require positivity of the interior quadrature state
+// (mean = left/6 + 2*middle/3 + right/6). This prevents a nearly vacuum
+// cell average from being exhausted by fluxes from otherwise positive faces.
+void limitCell(const Physics& physics, Conservative mean, Conservative left,
+               Conservative right, Primitive& pLeft, Primitive& pRight) {
     for (int k=0;k<40;++k) {
-        try { return physics.primitive(edge); }
-        catch (const std::domain_error&) { edge=blend(mean,edge,0.5); }
+        try {
+            pLeft=physics.primitive(left);
+            pRight=physics.primitive(right);
+            const Conservative middle{(6*mean.density-left.density-right.density)/4,
+                (6*mean.momentum-left.momentum-right.momentum)/4,
+                (6*mean.energy-left.energy-right.energy)/4};
+            physics.primitive(middle);
+            return;
+        } catch (const std::domain_error&) {
+            left=blend(mean,left,0.5);
+            right=blend(mean,right,0.5);
+        }
     }
-    return physics.primitive(mean);
+    pLeft=pRight=physics.primitive(mean);
 }
 }
 
@@ -46,12 +62,18 @@ HighOrderScheme::HighOrderScheme(const Physics& physics, const Riemann& riemann,
 
 // CHECK: RK3_SSP
 void HighOrderScheme::evaluate(Step& step) const {
+    using Clock = std::chrono::steady_clock;
+    const auto now = [&] { return profiling_ ? Clock::now() : Clock::time_point{}; };
+    const auto elapsed = [&](Clock::time_point start, double& total) {
+        if (profiling_) total+=std::chrono::duration<double>(Clock::now()-start).count();
+    };
     auto& state=step.state;
     const auto& mesh=step.mesh;
     const int n=mesh.cells(), g=mesh.ghost();
     if (g<3 || !step.boundary) throw std::invalid_argument("ENO/WENO require three ghost cells and boundary");
     std::vector<Conservative> initial(n), means(n+2*g), flux(n+1);
-    std::vector<Primitive> primitive(n+2*g);
+    std::vector<Primitive> primitive(n+2*g), leftFace(n+2), rightFace(n+2);
+    std::vector<Conservative> leftEdge(n+2), rightEdge(n+2);
     for (int i=0;i<n;++i) initial[i]=get(state,i);
     // Each stage uses the same spatial operator and renews all ghost values.
     for (int stage=0;stage<3;++stage) {
@@ -65,17 +87,34 @@ void HighOrderScheme::evaluate(Step& step) const {
             for (int k=0;k<6;++k) stencil[k]=means[face-3+k+g];
             Conservative left, right;
             if (characteristic_) {
+                auto begin=now();
                 const EulerCharacteristics basis(primitive[face-1+g],primitive[face+g],physics_.gamma());
                 for (auto& q:stencil) q=basis.project(q);
-                left=basis.restore(reconstruct(stencil,false,method_));
-                right=basis.restore(reconstruct(stencil,true,method_));
-            } else {
+                elapsed(begin,timings_.characteristics);
+                begin=now();
                 left=reconstruct(stencil,false,method_);
                 right=reconstruct(stencil,true,method_);
+                elapsed(begin,timings_.reconstruction);
+                begin=now();
+                left=basis.restore(left); right=basis.restore(right);
+                elapsed(begin,timings_.characteristics);
+            } else {
+                const auto begin=now();
+                left=reconstruct(stencil,false,method_);
+                right=reconstruct(stencil,true,method_);
+                elapsed(begin,timings_.reconstruction);
             }
-            flux[face]=riemann_.interfaceFlux(faceState(physics_,left,means[face-1+g]),
-                                            faceState(physics_,right,means[face+g]));
+            rightEdge[face]=left;
+            leftEdge[face+1]=right;
         }
+        leftEdge[0]=means[g-1];
+        rightEdge[n+1]=means[n+g];
+        for (int i=0;i<n+2;++i)
+            limitCell(physics_,means[i-1+g],leftEdge[i],rightEdge[i],leftFace[i],rightFace[i]);
+        const auto fluxBegin=now();
+        for (int face=0;face<=n;++face)
+            flux[face]=riemann_.interfaceFlux(rightFace[face],leftFace[face+1]);
+        elapsed(fluxBegin,timings_.flux);
         for (int i=0;i<n;++i) {
             const double r=step.dt/mesh.dx(i);
             const auto q=means[i+g];
@@ -89,4 +128,21 @@ void HighOrderScheme::evaluate(Step& step) const {
         }
     }
 }
+void HighOrderScheme::writeDiagnostics(SimulationState& state, const Mesh& mesh,
+                                       const Boundary& boundary, const std::string& path) const {
+    // Diagnostic exactly as in §22.9: stencil/weights by density, not by characteristic components.
+    boundary.apply(state,mesh);
+    std::ofstream out(path);
+    out << std::setprecision(16) << "x,S0,S1,S2\n";
+    for (int i=0;i<mesh.cells();++i) {
+        Stencil q{};
+        for (int k=0;k<5;++k) q[k]=state.density[i+k-2];
+        Weights w{};
+        if (method_==ReconstructionMethod::ENO3) w[enoStencil(q)]=1;
+        else w=wenoWeights(q);
+        out << mesh.center(i) << ',' << w[0] << ',' << w[1] << ',' << w[2] << '\n';
+    }
+    if (!out) throw std::runtime_error("cannot write reconstruction diagnostics");
+}
+
 }
