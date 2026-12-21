@@ -59,6 +59,9 @@ std::unique_ptr<Boundary> makeBoundary(const std::string& type, const std::strin
     if(type=="reflect") return std::make_unique<ReflectBoundary>();
     throw std::invalid_argument("unknown boundary");
 }
+bool isHighOrder(const std::string& scheme) {
+    return scheme == "eno3" || scheme == "weno5" || scheme == "eno" || scheme == "weno";
+}
 bool isCross(const std::string& scheme) {
     return scheme == "vnr" || scheme.rfind("cross_q", 0) == 0;
 }
@@ -144,7 +147,7 @@ std::string timeName(double time) {
 class CFDToolkit::Implementation {
 public:
     explicit Implementation(RunConfig config) : config_(std::move(config)), physics_(config_.gamma),
-        mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells)),
+        mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells),isHighOrder(config_.scheme) ? 3 : 2),
         initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
         exactRiemann_(physics_),hllRiemann_(physics_),hllcRiemann_(physics_),
         riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_)),
@@ -153,8 +156,8 @@ public:
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
         else if(config_.scheme=="gk") scheme_=std::make_unique<GodunovKolganScheme>(physics_,riemann_);
         else if(config_.scheme=="gkr") scheme_=std::make_unique<GodunovKolganRodionovScheme>(physics_,riemann_);
-        else if(config_.scheme=="eno") scheme_=std::make_unique<ENOScheme>(physics_,riemann_);
-        else if(config_.scheme=="weno") scheme_=std::make_unique<WENOScheme>(physics_,riemann_);
+        else if(config_.scheme=="eno" || config_.scheme=="eno3") scheme_=std::make_unique<ENOScheme>(physics_,riemann_,config_.characteristic);
+        else if(config_.scheme=="weno" || config_.scheme=="weno5") scheme_=std::make_unique<WENOScheme>(physics_,riemann_,config_.characteristic);
         else if(config_.scheme=="limited") scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
         else if(config_.scheme=="maccormack") scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_);
         else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
@@ -263,6 +266,7 @@ public:
         parameters.startTime=config_.startTime;
         parameters.endTime=config_.endTime;
         parameters.cfl=config_.cfl;
+        if(config_.spatial5TimeStep) parameters.cfl*=std::pow(grid.dx(),2.0/3);
         parameters.minDt=config_.minDt;
         parameters.maxDt=config_.maxDt;
         parameters.threads=config_.threads;
@@ -271,18 +275,21 @@ public:
         parameters.output=&writer;
         class BoundedScheme final : public Scheme {
         public:
-            BoundedScheme(const Physics& p,const Riemann& r,const Scheme& inner,const Boundary& boundary)
-                :Scheme(p,r),inner_(inner),boundary_(boundary){}
+            BoundedScheme(const Physics& p,const Riemann& r,const Scheme& inner,const Boundary& boundary,bool highOrder)
+                :Scheme(p,r),inner_(inner),boundary_(boundary),highOrder_(highOrder){}
             void evaluate(Step& step) const override {
-                boundary_.apply(step.state,step.mesh);
+                step.boundary=&boundary_;
+                if (!highOrder_) boundary_.apply(step.state,step.mesh);
                 inner_.evaluate(step);
+                if (highOrder_) return;
                 for(int i=0;i<step.mesh.cells();++i)
                     physics_.primitive({step.state.density[i],step.state.momentum[i],step.state.energy[i]});
             }
         private:
             const Scheme& inner_;
             const Boundary& boundary_;
-        } bounded(physics_,riemann_,*scheme_,*boundary_);
+            bool highOrder_;
+        } bounded(physics_,riemann_,*scheme_,*boundary_,isHighOrder(config_.scheme));
         const auto computeStart=std::chrono::steady_clock::now();
         ComputationTask task{grid, state, parameters};
         const std::size_t steps = cross ? scheme_->solve(task)

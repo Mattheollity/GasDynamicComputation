@@ -48,8 +48,10 @@ std::size_t Scheme::solve(ComputationTask& task) const {
             // A rejected step must leave both the physical state and the moving mesh unchanged.
             const SimulationState saved = state;
             std::vector<double> faces;
-            faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
-            for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
+            if (!state.mass.empty()) {
+                faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
+                for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
+            }
             for (;;) {
                 try {
                     Step step{mesh, state, dt};
@@ -58,9 +60,9 @@ std::size_t Scheme::solve(ComputationTask& task) const {
                 } catch (const std::domain_error&) {
                     state = saved;
                     // Restore in a safe order to avoid transient inverted cells.
-                    for (int i = 0; i <= mesh.cells(); ++i)
+                    for (int i = 0; i < static_cast<int>(faces.size()); ++i)
                         if (faces[i] < mesh.face(i)) mesh.move(i, faces[i]);
-                    for (int i = mesh.cells(); i >= 0; --i)
+                    for (int i = static_cast<int>(faces.size())-1; i >= 0; --i)
                         if (faces[i] > mesh.face(i)) mesh.move(i, faces[i]);
                     dt *= 0.5;
                     if (dt <= 0 || dt < p.minDt ||

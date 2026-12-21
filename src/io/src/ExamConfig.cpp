@@ -177,7 +177,8 @@ RunConfig IO::loadExam(const std::string& path) const {
         input.error("bc_right", "periodicity requires both boundaries");
     const bool cross = c.scheme == "cross_q0" || c.scheme == "cross_q1" ||
         c.scheme == "cross_q2" || c.scheme == "cross_q12";
-    if (!cross && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
+    const bool highOrder = c.scheme == "eno3" || c.scheme == "weno5";
+    if (!cross && !highOrder && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
         input.error("scheme", "unknown or not yet lecture-verified scheme");
     if (cross) {
         if (c.solver != "none") input.error("flux", "cross scheme requires none");
@@ -193,13 +194,24 @@ RunConfig IO::loadExam(const std::string& path) const {
     }
     if (input.has("output_format") && input.take("output_format") != "csv")
         input.error("output_format", "only csv is currently supported");
-    const auto reconstruction = c.scheme == "gk" || c.scheme == "gkr" ? "minmod" : "none";
+    const std::string reconstruction = highOrder ? c.scheme :
+        (c.scheme == "gk" || c.scheme == "gkr" ? "minmod" : "none");
     if (input.has("recon") && input.take("recon") != reconstruction)
         input.error("recon", "not available for this scheme");
-    if (input.has("limiter") && input.take("limiter") != reconstruction)
+    if (input.has("limiter") && input.take("limiter") != (highOrder ? "none" : reconstruction))
         input.error("limiter", "not available for this scheme");
-    if (input.has("time") && input.take("time") != "euler")
-        input.error("time", "RK3 will be enabled with the lecture ENO/WENO schemes");
+    if (input.has("time") && input.take("time") != (highOrder ? "rk3" : "euler"))
+        input.error("time", "ENO/WENO require rk3; other schemes use euler");
+    if (highOrder) {
+        const auto vars = input.optional("variables", "characteristic");
+        if (vars != "characteristic" && vars != "conservative")
+            input.error("variables", "expected characteristic or conservative");
+        c.characteristic = vars == "characteristic";
+        const auto dtMode = input.optional("dt_mode", c.scheme == "weno5" && c.caseName == "smooth" ? "spatial5" : "cfl");
+        if (dtMode != "cfl" && dtMode != "spatial5")
+            input.error("dt_mode", "expected cfl or spatial5");
+        c.spatial5TimeStep = dtMode == "spatial5";
+    }
     for (double t : c.outputTimes)
         if (t < 0 || t > c.endTime) input.error("output_times", "outside time interval");
     lectureInitial(c, input);

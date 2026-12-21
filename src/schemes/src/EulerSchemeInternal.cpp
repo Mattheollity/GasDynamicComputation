@@ -14,21 +14,6 @@ Primitive slope(Primitive a, Primitive b, Primitive c) {
         minmod(b.velocity-a.velocity,c.velocity-b.velocity),
         minmod(b.pressure-a.pressure,c.pressure-b.pressure)};
 }
-double eno(double a, double b, double c, bool right) {
-    // ENO2: choose the smoother of two candidate one-sided polynomials.
-    const double backward = b-a, forward = c-b;
-    return b + (right ? 0.5 : -0.5) * (std::abs(backward)<std::abs(forward) ? backward : forward);
-}
-double weno3(double a, double b, double c, bool right) {
-    // Third-order WENO reconstruction at a cell face (two substencils).
-    // Left interface: (b,c) and (a,b); right interface reverses the stencil.
-    if (!right) return weno3(c,b,a,true);
-    const double p0 = 0.5*(3*b-a), p1 = 0.5*(b+c);
-    const double beta0 = (b-a)*(b-a), beta1 = (c-b)*(c-b);
-    const double alpha0 = (1.0/3.0)/std::pow(1e-12+beta0,2);
-    const double alpha1 = (2.0/3.0)/std::pow(1e-12+beta1,2);
-    return (alpha0*p0+alpha1*p1)/(alpha0+alpha1);
-}
 Primitive reconstruct(Primitive c, Primitive s, double sign, const Physics& physics) {
     Primitive p{c.density+sign*s.density,c.velocity+sign*s.velocity,c.pressure+sign*s.pressure};
     return physics.positive(p) ? p : c;
@@ -38,43 +23,7 @@ Primitive reconstruct(Primitive c, Primitive s, double sign, const Physics& phys
 void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, int method) {
     Mesh& mesh = step.mesh;
     SimulationState& state = step.state;
-    if (mesh.ghost() < (method==3 || method==4 || method==6 || method==7 ? 2 : 1)) throw std::invalid_argument("insufficient ghost cells");
-    // SSP-RK3 for ENO/WENO: three conservative Euler stages.
-    // The spatial operator below is invoked with stage flag 6/7 to avoid recursion.
-    if (method == 3 || method == 4) {
-        const int ncell = mesh.cells();
-        std::vector<Conservative> u0(ncell), u1(ncell), u2(ncell);
-        for (int i=0;i<ncell;++i)
-            u0[i]={state.density[i],state.momentum[i],state.energy[i]};
-        auto put=[&](int i, const Conservative& u) {
-            state.density[i]=u.density;state.momentum[i]=u.momentum;state.energy[i]=u.energy;
-        };
-        auto get=[&](int i)->Conservative {
-            return {state.density[i],state.momentum[i],state.energy[i]};
-        };
-        const int stageMethod=method+3;
-        evaluateEuler(step,physics,riemann,stageMethod);
-        for(int i=0;i<ncell;++i)u1[i]=get(i);
-        evaluateEuler(step,physics,riemann,stageMethod);
-        for(int i=0;i<ncell;++i) {
-            const auto u=get(i);
-            u2[i]={0.75*u0[i].density+0.25*u.density,
-                   0.75*u0[i].momentum+0.25*u.momentum,
-                   0.75*u0[i].energy+0.25*u.energy};
-            physics.primitive(u2[i]);
-            put(i,u2[i]);
-        }
-        evaluateEuler(step,physics,riemann,stageMethod);
-        for(int i=0;i<ncell;++i) {
-            const auto u=get(i);
-            const Conservative result={(u0[i].density+2*u.density)/3,
-                (u0[i].momentum+2*u.momentum)/3,
-                (u0[i].energy+2*u.energy)/3};
-            physics.primitive(result);
-            put(i,result);
-        }
-        return;
-    }
+    if (mesh.ghost() < 1) throw std::invalid_argument("insufficient ghost cells");
     const int n=mesh.cells(), g=mesh.ghost();
     std::vector<Primitive> original(n+2*g), centers(n+2*g), slopes(n+2*g);
     auto at=[g](int i){return static_cast<std::size_t>(i+g);};
@@ -159,21 +108,6 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
     for(int i=0;i<=n;++i) {
         Primitive left=reconstruct(centers[at(i-1)],slopes[at(i-1)],0.5,physics);
         Primitive right=reconstruct(centers[at(i)],slopes[at(i)],-0.5,physics);
-        if(method==3 || method==4 || method==6 || method==7) {
-            auto interp=[&](double a,double b,double c,bool isRight) {
-                return method==6 ? eno(a,b,c,isRight) : weno3(a,b,c,isRight);
-            };
-            const auto& a=original[at(i-2)]; const auto& b=original[at(i-1)];
-            const auto& c=original[at(i)]; const auto& d=original[at(i+1)];
-            left={interp(a.density,b.density,c.density,true),
-                  interp(a.velocity,b.velocity,c.velocity,true),
-                  interp(a.pressure,b.pressure,c.pressure,true)};
-            right={interp(b.density,c.density,d.density,false),
-                   interp(b.velocity,c.velocity,d.velocity,false),
-                   interp(b.pressure,c.pressure,d.pressure,false)};
-            if(!physics.positive(left)) left=b;
-            if(!physics.positive(right)) right=c;
-        }
         flux[static_cast<std::size_t>(i)]=riemann.interfaceFlux(left,right);
     }
     for(int i=0;i<n;++i) {

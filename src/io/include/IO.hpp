@@ -15,6 +15,8 @@ struct RunConfig {
     std::string taskDirectory;
     std::string examInput;
     std::string rightBoundary;
+    bool characteristic = true;
+    bool spatial5TimeStep = false;
     std::string resumeDirectory;
     std::size_t resumeStep = 0;
     std::size_t checkpointEvery = 1;

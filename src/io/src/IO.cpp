@@ -85,6 +85,8 @@ void IO::effectiveConfiguration(const std::string& path, const RunConfig& config
     out << "  \"solver\": \"" << config.solver << "\",\n";
     out << "  \"boundary\": \"" << config.boundary << "\",\n";
     out << "  \"boundary_right\": \"" << (config.rightBoundary.empty() ? config.boundary : config.rightBoundary) << "\",\n";
+    out << "  \"variables\": \"" << (config.characteristic ? "characteristic" : "conservative") << "\",\n";
+    out << "  \"dt_mode\": \"" << (config.spatial5TimeStep ? "spatial5" : "cfl") << "\",\n";
     out << "  \"gamma\": " << config.gamma << ",\n";
     out << "  \"cfl\": " << config.cfl << ",\n";
     out << "  \"viscosity_linear\": " << config.viscosityLinear << ",\n";
