@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import math
+from exam_controls import write_controls
 from pathlib import Path
 
 
@@ -88,6 +89,7 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=COLUMNS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(r for r in rows if canonical(r))
+    write_controls([r for r in rows if canonical(r)],compare/"controls.csv")
 
     # Comparison variants have their own table to keep the checker rows unambiguous.
     for scheme in ("eno3", "weno5", "semenov", "maccormack"):
@@ -164,6 +166,8 @@ def main():
         test = row["test"]
         group = (args.results / "hw" / row["scheme"] if row["scheme"] in ("eno3", "weno5", "semenov", "maccormack")
                  else args.results / ("toro" if test.startswith("toro") else test))
+        if row["scheme"]=="maccormack_k0":
+            group=args.results/"hw"/"maccormack"
         group.mkdir(exist_ok=True)
         if row["scalar"]:
             if test in ("adv_step","adv_sin2","recon_sin"):
