@@ -178,7 +178,8 @@ RunConfig IO::loadExam(const std::string& path) const {
     const bool cross = c.scheme == "cross_q0" || c.scheme == "cross_q1" ||
         c.scheme == "cross_q2" || c.scheme == "cross_q12";
     const bool highOrder = c.scheme == "eno3" || c.scheme == "weno5";
-    if (!cross && !highOrder && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
+    const bool mac = c.scheme == "maccormack" || c.scheme == "maccormack_k0";
+    if (!cross && !highOrder && !mac && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
         input.error("scheme", "unknown or not yet lecture-verified scheme");
     if (cross) {
         if (c.solver != "none") input.error("flux", "cross scheme requires none");
@@ -189,6 +190,16 @@ RunConfig IO::loadExam(const std::string& path) const {
         if (input.has("viscosity_quadratic")) c.viscosityQuadratic = input.number("viscosity_quadratic");
         if (c.viscosityLinear < 0) input.error("viscosity_linear", "must be nonnegative");
         if (c.viscosityQuadratic < 0) input.error("viscosity_quadratic", "must be nonnegative");
+    } else if (mac) {
+        if (c.solver != "none") input.error("flux", "MacCormack requires none");
+        c.maccormackKappa = c.scheme == "maccormack_k0" ? 0 : 1;
+        if (input.has("kappa")) c.maccormackKappa=input.number("kappa");
+        if (c.maccormackKappa<0) input.error("kappa","must be nonnegative");
+        if (c.scheme=="maccormack_k0" && c.maccormackKappa!=0)
+            input.error("kappa","maccormack_k0 requires zero");
+        const auto alternating=input.optional("alternate","false");
+        if (alternating!="true" && alternating!="false") input.error("alternate","expected true or false");
+        c.maccormackAlternate=alternating=="true";
     } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc") {
         input.error("flux", "unknown or not yet implemented Riemann solver");
     }
@@ -200,7 +211,7 @@ RunConfig IO::loadExam(const std::string& path) const {
         input.error("recon", "not available for this scheme");
     if (input.has("limiter") && input.take("limiter") != (highOrder ? "none" : reconstruction))
         input.error("limiter", "not available for this scheme");
-    if (input.has("time") && input.take("time") != (highOrder ? "rk3" : "euler"))
+    if (input.has("time") && input.take("time") != (highOrder ? "rk3" : mac ? "maccormack" : "euler"))
         input.error("time", "ENO/WENO require rk3; other schemes use euler");
     if (highOrder) {
         const auto vars = input.optional("variables", "characteristic");

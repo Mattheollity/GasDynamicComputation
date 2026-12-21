@@ -18,6 +18,8 @@ struct RunConfig {
     bool characteristic = true;
     bool spatial5TimeStep = false;
     bool profileParts = false;
+    double maccormackKappa = 1;
+    bool maccormackAlternate = false;
     std::string resumeDirectory;
     std::size_t resumeStep = 0;
     std::size_t checkpointEvery = 1;

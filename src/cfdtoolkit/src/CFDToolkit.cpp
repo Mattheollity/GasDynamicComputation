@@ -67,7 +67,7 @@ bool isCross(const std::string& scheme) {
 }
 // CHECK: RIEMANN_FACTORY
 const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll, const HLLCRiemann& hllc) {
-    if (config.solver == "exact" || (config.solver == "none" && isCross(config.scheme))) return exact;
+    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || config.scheme.rfind("maccormack",0)==0))) return exact;
     if (config.solver == "hll") return hll;
     if (config.solver == "hllc") return hllc;
     throw std::invalid_argument("unsupported Riemann solver");
@@ -159,7 +159,7 @@ public:
         else if(config_.scheme=="eno" || config_.scheme=="eno3") scheme_=std::make_unique<ENOScheme>(physics_,riemann_,config_.characteristic);
         else if(config_.scheme=="weno" || config_.scheme=="weno5") scheme_=std::make_unique<WENOScheme>(physics_,riemann_,config_.characteristic);
         else if(config_.scheme=="limited") scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
-        else if(config_.scheme=="maccormack") scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_);
+        else if(config_.scheme.rfind("maccormack",0)==0) scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_,config_.maccormackKappa,config_.maccormackAlternate);
         else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
         else throw std::invalid_argument("unknown scheme");
         boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
