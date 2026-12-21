@@ -188,7 +188,7 @@ RunConfig IO::loadExam(const std::string& path) const {
         if (input.has("viscosity_quadratic")) c.viscosityQuadratic = input.number("viscosity_quadratic");
         if (c.viscosityLinear < 0) input.error("viscosity_linear", "must be nonnegative");
         if (c.viscosityQuadratic < 0) input.error("viscosity_quadratic", "must be nonnegative");
-    } else if (c.solver != "exact" && c.solver != "hll") {
+    } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc") {
         input.error("flux", "unknown or not yet implemented Riemann solver");
     }
     if (input.has("output_format") && input.take("output_format") != "csv")

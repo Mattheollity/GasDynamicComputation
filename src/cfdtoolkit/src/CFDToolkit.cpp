@@ -16,6 +16,7 @@
 #include "Reference.hpp"
 #include "ExactRiemann.hpp"
 #include "HLLRiemann.hpp"
+#include "HLLCRiemann.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -62,9 +63,10 @@ bool isCross(const std::string& scheme) {
     return scheme == "vnr" || scheme.rfind("cross_q", 0) == 0;
 }
 // CHECK: RIEMANN_FACTORY
-const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll) {
+const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll, const HLLCRiemann& hllc) {
     if (config.solver == "exact" || (config.solver == "none" && isCross(config.scheme))) return exact;
     if (config.solver == "hll") return hll;
+    if (config.solver == "hllc") return hllc;
     throw std::invalid_argument("unsupported Riemann solver");
 }
 std::string timestamp() {
@@ -144,8 +146,8 @@ public:
     explicit Implementation(RunConfig config) : config_(std::move(config)), physics_(config_.gamma),
         mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells)),
         initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
-        exactRiemann_(physics_),hllRiemann_(physics_),
-        riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_)),
+        exactRiemann_(physics_),hllRiemann_(physics_),hllcRiemann_(physics_),
+        riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
@@ -323,6 +325,7 @@ private:
     Initial initial_;
     ExactRiemann exactRiemann_;
     HLLRiemann hllRiemann_;
+    HLLCRiemann hllcRiemann_;
     const Riemann& riemann_;
     IO io_;
     Reference reference_;
