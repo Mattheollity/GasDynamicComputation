@@ -1,0 +1,5 @@
+/build*/
+/results/raw/
+/study_results/
+/logs/
+__pycache__/

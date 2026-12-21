@@ -12,7 +12,7 @@
 namespace {
 void usage() {
     std::cout << "CFDToolkit: one-dimensional Euler solver\n"
-        << "  cfdtoolkit cases\n"
+        << "  cfdtoolkit cases\n        cfdtoolkit run --input inputs/sod.ini\n"
         << "  cfdtoolkit run --task examples/task\n"
         << "  cfdtoolkit resume --run RESULTS_DIR --step N --task TASK_DIR\n"
         << "  cfdtoolkit validate --config examples/sod.json\n"
@@ -57,11 +57,15 @@ void overrideInt(int& target, const std::map<std::string, std::string>& args,
 }
 cfd::RunConfig configuration(const std::map<std::string, std::string>& args) {
     static const std::map<std::string, int> allowed{
-        {"task",1},{"run",1},{"step",1},{"case",1},{"config",1},{"scheme",1},{"solver",1},
+        {"input",1},{"task",1},{"run",1},{"step",1},{"case",1},{"config",1},{"scheme",1},{"solver",1},
         {"boundary",1},{"cells",1},{"cfl",1},{"start",1},{"end",1},{"min-dt",1},{"max-dt",1},{"output",1},{"threads",1},
         {"visc-linear",1},{"visc-quadratic",1}};
     for (const auto& entry : args) {
         if (!allowed.count(entry.first)) throw std::invalid_argument("unknown option: " + entry.first);
+    }
+    if (args.count("input")) {
+        if (args.size() != 1) throw std::invalid_argument("--input defines the entire calculation");
+        return cfd::IO().loadExam(args.at("input"));
     }
     if (args.count("task") && (args.count("case") || args.count("config")))
         throw std::invalid_argument("--task cannot be combined with --case or --config");
@@ -113,8 +117,9 @@ int main(int argc, char** argv) {
             usage();
             return 2;
         }
-        const cfd::RunConfig config = configuration(arguments(argc, argv));
-        if(command=="resume" && (config.resumeDirectory.empty() || !arguments(argc,argv).count("step")))
+        const auto args = arguments(argc, argv);
+        const cfd::RunConfig config = configuration(args);
+        if(command=="resume" && (config.resumeDirectory.empty() || !args.count("step")))
             throw std::invalid_argument("resume requires --run DIR --step N");
         if(command=="run" && !config.resumeDirectory.empty())
             throw std::invalid_argument("use resume command to continue a run");

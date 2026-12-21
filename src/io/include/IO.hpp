@@ -13,6 +13,8 @@ struct RunConfig {
     std::string boundary = "outflow";
     std::string output = "results";
     std::string taskDirectory;
+    std::string examInput;
+    std::string rightBoundary;
     std::string resumeDirectory;
     std::size_t resumeStep = 0;
     std::size_t checkpointEvery = 1;
@@ -59,6 +61,7 @@ struct ResultMetrics {
 class IO {
 public:
     RunConfig load(const std::string& path) const;
+    RunConfig loadExam(const std::string& path) const;
     RunConfig loadTask(const std::string& directory) const;
     static RunConfig preset(const std::string& name);
     void effectiveConfiguration(const std::string& path, const RunConfig& config) const;

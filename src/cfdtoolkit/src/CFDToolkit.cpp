@@ -29,7 +29,30 @@
 #include <stdexcept>
 namespace cfd {
 namespace {
-std::unique_ptr<Boundary> makeBoundary(const std::string& type) {
+class MixedBoundary final : public Boundary {
+public:
+    MixedBoundary(bool leftReflect, bool rightReflect)
+        : leftReflect_(leftReflect), rightReflect_(rightReflect) {}
+    void apply(SimulationState& state, const Mesh& mesh) const override {
+        const int n = mesh.cells();
+        for (int j = 1; j <= mesh.ghost(); ++j) {
+            const int l = leftReflect_ ? j-1 : 0;
+            const int r = rightReflect_ ? n-j : n-1;
+            state.density[-j] = state.density[l];
+            state.energy[-j] = state.energy[l];
+            state.momentum[-j] = (leftReflect_ ? -1 : 1)*state.momentum[l];
+            state.density[n+j-1] = state.density[r];
+            state.energy[n+j-1] = state.energy[r];
+            state.momentum[n+j-1] = (rightReflect_ ? -1 : 1)*state.momentum[r];
+        }
+    }
+private:
+    bool leftReflect_, rightReflect_;
+};
+// CHECK: BOUNDARY
+std::unique_ptr<Boundary> makeBoundary(const std::string& type, const std::string& right) {
+    if (!right.empty() && right != type)
+        return std::make_unique<MixedBoundary>(type == "reflect", right == "reflect");
     if(type=="outflow" || type=="transmissive") return std::make_unique<OutflowBoundary>();
     if(type=="periodic") return std::make_unique<PeriodicBoundary>();
     if(type=="reflect") return std::make_unique<ReflectBoundary>();
@@ -111,7 +134,7 @@ class CFDToolkit::Implementation {
 public:
     explicit Implementation(RunConfig config) : config_(std::move(config)), physics_(config_.gamma),
         mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells)),
-        initial_(config_.caseName,config_.left,config_.right,config_.split),
+        initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
         exactRiemann_(physics_),hllRiemann_(physics_),
         riemann_(config_.solver == "hll" ? static_cast<const Riemann&>(hllRiemann_) : static_cast<const Riemann&>(exactRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
@@ -126,7 +149,7 @@ public:
         else if(config_.scheme=="maccormack") scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_);
         else if(config_.scheme=="vnr") scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
         else throw std::invalid_argument("unknown scheme");
-        boundary_=makeBoundary(config_.boundary);
+        boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
         config_.left=initial_.leftState();
         config_.right=initial_.rightState();
     }
@@ -184,7 +207,9 @@ public:
             config_.output=branch.string();
             fs::copy_file(fs::path(rootDirectory)/configName,branch/"effective_config.json");
         }
-        archiveParameters(rootDirectory,config_.taskDirectory,
+        if (!config_.examInput.empty()) {
+            fs::copy_file(config_.examInput, fs::path(config_.output)/"input.ini", fs::copy_options::overwrite_existing);
+        } else archiveParameters(rootDirectory,config_.taskDirectory,
             config_.resumeDirectory.empty()?"parameters_initial":("parameters_resume_step_"+std::to_string(config_.resumeStep)));
         struct Writer final : Output {
             SimulationOutput& output;
@@ -200,7 +225,7 @@ public:
                 :output(o),io(i),directory(d),cross(c),scheme(std::move(method)),offset(start),every(interval){}
             void checkpoint(const Mesh& mesh,const SimulationState& state,std::size_t step) override {
                 const std::size_t absolute=offset+step;
-                if(absolute%every==0)saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
+                if(every && absolute%every==0)saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
             }
             void write(const Mesh& mesh,const SimulationState& state) override {
                 const std::string suffix=timeName(state.time)+".csv";
@@ -211,7 +236,7 @@ public:
                 ++writes;
             }
         } writer(output_,io_,config_.output,cross,config_.scheme,stepOffset,config_.checkpointEvery);
-        saveCheckpoint(config_.output,grid,state,cross,stepOffset,config_.scheme);
+        if(config_.checkpointEvery) saveCheckpoint(config_.output,grid,state,cross,stepOffset,config_.scheme);
         SolveParameters parameters;
         parameters.startTime=config_.startTime;
         parameters.endTime=config_.endTime;
