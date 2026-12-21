@@ -71,7 +71,7 @@ bool isCross(const std::string& scheme) {
 }
 // CHECK: RIEMANN_FACTORY
 const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll, const HLLCRiemann& hllc, const RoeRiemann& roe, const OsherRiemann& osher) {
-    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || scalarTest(config.caseName) || config.scheme.rfind("maccormack",0)==0))) return exact;
+    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || config.scheme.rfind("maccormack",0)==0))) return exact;
     if (config.solver == "hll") return hll;
     if (config.solver == "hllc") return hllc;
     if (config.solver == "roe" || config.solver == "roe_nofix") return roe;
@@ -160,7 +160,6 @@ public:
         riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_,roeRiemann_,osherRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
-        if (scalarTest(config_.caseName)) return;
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
         else if(config_.scheme=="gk") scheme_=std::make_unique<GodunovKolganScheme>(physics_,riemann_);
         else if(config_.scheme=="gkr") scheme_=std::make_unique<GodunovKolganRodionovScheme>(physics_,riemann_);
@@ -176,7 +175,6 @@ public:
         config_.right=initial_.rightState();
     }
     ResultMetrics run() {
-        if (scalarTest(config_.caseName)) return runScalar(config_);
         const auto start=std::chrono::steady_clock::now();
         namespace fs=std::filesystem;
         if(!config_.resumeDirectory.empty()) {
@@ -368,7 +366,10 @@ private:
     std::unique_ptr<Boundary> boundary_;
     std::unique_ptr<Mesh> moving_;
 };
-CFDToolkit::CFDToolkit(RunConfig config):implementation_(std::make_unique<Implementation>(std::move(config))){}
+CFDToolkit::CFDToolkit(RunConfig config) {
+    if (scalarTest(config.caseName)) scalarConfig_=std::move(config);
+    else implementation_=std::make_unique<Implementation>(std::move(config));
+}
 CFDToolkit::~CFDToolkit()=default;
-ResultMetrics CFDToolkit::run(){return implementation_->run();}
+ResultMetrics CFDToolkit::run(){return scalarConfig_ ? runScalar(*scalarConfig_) : implementation_->run();}
 }

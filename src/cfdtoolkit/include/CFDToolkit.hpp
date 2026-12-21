@@ -1,6 +1,7 @@
 #pragma once
 #include <IO.hpp>
 #include <memory>
+#include <optional>
 namespace cfd {
 class CFDToolkit {
 public:
@@ -12,5 +13,6 @@ public:
 private:
     class Implementation;
     std::unique_ptr<Implementation> implementation_;
+    std::optional<RunConfig> scalarConfig_;
 };
 }

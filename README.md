@@ -1,4 +1,4 @@
-# CFDToolkit — подготовка к зачёту, этап 2
+# CFDToolkit — подготовка к зачёту
 
 Участники (Б23-221): Сушков М. — структура и базовые интерфейсы;
 Рубин Г. — численные решатели; Биткулов А. — автоматизация расчётов,
@@ -22,10 +22,11 @@ build/cfdtoolkit validate --input inputs/toro1.ini
 
 ## Серия расчётов и обработка
 
-Текущий этап: Г, ГК, ГКР, ENO-3, WENO-5; HLLC.
-Серия ещё не покрывает все обязательные задания зачёта.
-Новые алгоритмы, параметры и контрольные числа описаны в
-[docs/HIGH_ORDER.md](docs/HIGH_ORDER.md).
+Зачётные схемы: Г, ГК, ГКР, Семёнов, ENO-3, WENO-5, Мак-Кормак,
+лагранжев крест (три формы энергии), скалярные классические и TVD-схемы.
+Потоки: exact, roe, roe_nofix, osher, hll, hllc.
+Актуальный порядок расчётов, ограничения, изменения и чек-лист
+см. [docs/EXAM_FINAL.md](docs/EXAM_FINAL.md).
 
 ```bash
 bash scripts/run_all.sh
@@ -41,7 +42,7 @@ bash scripts/cluster/submit.sh
 и CFD_PYTHON_MODULES (Python с matplotlib) перед submit.sh; их конкретные
 имена зависят от кластера. Численные расчёты выполняются в один поток.
 Сырые данные — results/raw/ (не в Git). Сводная таблица — results/table.csv,
-диаграммы — results/compare/. Конспекты — docs/konspekt/, отчёты — hw/.
+диаграммы — results/compare/ и results/hw/. Неудачные расчёты — results/failures.csv. Конспекты — docs/konspekt/, отчёты — hw/.
 
 ---
 

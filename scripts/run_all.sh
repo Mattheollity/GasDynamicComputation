@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 1: available schemes only; more cases will be added to run_exam.py.
+# One command for the exam calculations and postprocessing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p results/compare
