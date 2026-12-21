@@ -1,0 +1,19 @@
+{
+  "case": "toro4",
+  "scheme": "godunov",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "outflow",
+  "gamma": 1.4,
+  "cfl": 0.45,
+  "cells": 200,
+  "x_min": 0,
+  "x_max": 1,
+  "split": 0.5,
+  "end_time": 0.035,
+  "threads": 1,
+  "output": "validation/sample_results/profiles/toro4/godunov/n200_cfl0.45",
+  "left": [1, 0, 0.01],
+  "right": [1, 0, 100],
+  "output_times": []
+}

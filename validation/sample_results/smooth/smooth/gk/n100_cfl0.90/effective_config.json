@@ -1,0 +1,19 @@
+{
+  "case": "smooth",
+  "scheme": "gk",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "periodic",
+  "gamma": 1.4,
+  "cfl": 0.9,
+  "cells": 100,
+  "x_min": 0,
+  "x_max": 1,
+  "split": 0.5,
+  "end_time": 1,
+  "threads": 1,
+  "output": "validation/sample_results/smooth/smooth/gk/n100_cfl0.90",
+  "left": [1, 0, 1],
+  "right": [0.125, 0, 0.1],
+  "output_times": []
+}

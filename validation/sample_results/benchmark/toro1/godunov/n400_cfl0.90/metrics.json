@@ -1,0 +1,20 @@
+{
+  "case": "toro1",
+  "scheme": "godunov",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "outflow",
+  "cells": 400,
+  "cfl": 0.9,
+  "time": 0.25,
+  "steps": 243,
+  "fallbacks": 0,
+  "l1_density": 0.006033465520515209,
+  "tv_excess": 0.002443531589355619,
+  "tv_exact": 0.8750000000000002,
+  "mass": 0.5625,
+  "momentum": 0.225,
+  "energy": 1.375000000000002,
+  "wall_seconds": 0.037094753,
+  "compute_seconds": 0.03457212
+}

@@ -1,0 +1,7 @@
+add_library(cfd_parallel STATIC src/Parallel.cpp)
+target_include_directories(cfd_parallel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(cfd_parallel PUBLIC cfd_physics cfd_mesh)
+if(CFD_ENABLE_OPENMP)
+    target_compile_definitions(cfd_parallel PRIVATE CFD_OPENMP)
+    target_link_libraries(cfd_parallel PRIVATE OpenMP::OpenMP_CXX)
+endif()

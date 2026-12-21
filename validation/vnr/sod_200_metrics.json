@@ -1,0 +1,22 @@
+{
+  "case": "toro1",
+  "scheme": "vnr",
+  "solver": "exact",
+  "integrator": "cross",
+  "boundary": "outflow",
+  "cells": 200,
+  "cfl": 0.3,
+  "viscosity_linear": 0,
+  "viscosity_quadratic": 2,
+  "time": 0.25,
+  "steps": 687,
+  "fallbacks": 0,
+  "l1_density": 0.003056459811964878,
+  "tv_excess": 0.2776464654852048,
+  "tv_exact": 0.8750000000000001,
+  "mass": 0.562499999999999,
+  "momentum": 0.2250000000000002,
+  "energy": 1.374890150232122,
+  "wall_seconds": 0.026731443,
+  "compute_seconds": 0.01971607000000004
+}
