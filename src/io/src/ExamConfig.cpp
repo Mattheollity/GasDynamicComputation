@@ -218,7 +218,7 @@ RunConfig IO::loadExam(const std::string& path) const {
         const auto alternating=input.optional("alternate","false");
         if (alternating!="true" && alternating!="false") input.error("alternate","expected true or false");
         c.maccormackAlternate=alternating=="true";
-    } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc") {
+    } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc" && c.solver != "roe" && c.solver != "roe_nofix" && c.solver != "osher") {
         input.error("flux", "unknown or not yet implemented Riemann solver");
     }
     if (input.has("output_format") && input.take("output_format") != "csv")
