@@ -1,6 +1,7 @@
 #include "HighOrderScheme.hpp"
 #include "EulerCharacteristics.hpp"
 #include "Boundary.hpp"
+#include "PeriodicBoundary.hpp"
 #include <array>
 #include <vector>
 #include <stdexcept>
@@ -71,6 +72,8 @@ void HighOrderScheme::evaluate(Step& step) const {
     const auto& mesh=step.mesh;
     const int n=mesh.cells(), g=mesh.ghost();
     if (g<3 || !step.boundary) throw std::invalid_argument("ENO/WENO require three ghost cells and boundary");
+    const bool periodic=dynamic_cast<const PeriodicBoundary*>(step.boundary)!=nullptr;
+    const int endFace=periodic ? n : n+1;
     std::vector<Conservative> initial(n), means(n+2*g), flux(n+1);
     std::vector<Primitive> primitive(n+2*g), leftFace(n+2), rightFace(n+2);
     std::vector<Conservative> leftEdge(n+2), rightEdge(n+2);
@@ -82,7 +85,7 @@ void HighOrderScheme::evaluate(Step& step) const {
             means[i+g]=get(state,i);
             primitive[i+g]=physics_.primitive(means[i+g]);
         }
-        for (int face=0;face<=n;++face) {
+        for (int face=0;face<endFace;++face) {
             std::array<Conservative,6> stencil{};
             for (int k=0;k<6;++k) stencil[k]=means[face-3+k+g];
             Conservative left, right;
@@ -107,13 +110,20 @@ void HighOrderScheme::evaluate(Step& step) const {
             rightEdge[face]=left;
             leftEdge[face+1]=right;
         }
-        leftEdge[0]=means[g-1];
-        rightEdge[n+1]=means[n+g];
-        for (int i=0;i<n+2;++i)
+        if (periodic) {
+            // The first and last grid face is the same physical face.
+            rightEdge[n]=rightEdge[0];
+        } else {
+            leftEdge[0]=means[g-1];
+            rightEdge[n+1]=means[n+g];
+        }
+        for (int i=periodic ? 1 : 0;i<(periodic ? n+1 : n+2);++i)
             limitCell(physics_,means[i-1+g],leftEdge[i],rightEdge[i],leftFace[i],rightFace[i]);
+        if (periodic) rightFace[0]=rightFace[n];
         const auto fluxBegin=now();
-        for (int face=0;face<=n;++face)
+        for (int face=0;face<endFace;++face)
             flux[face]=riemann_.interfaceFlux(rightFace[face],leftFace[face+1]);
+        if (periodic) flux[n]=flux[0];
         elapsed(fluxBegin,timings_.flux);
         for (int i=0;i<n;++i) {
             const double r=step.dt/mesh.dx(i);
