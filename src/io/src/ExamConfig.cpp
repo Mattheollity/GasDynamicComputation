@@ -1,4 +1,5 @@
 #include "IO.hpp"
+#include "ScalarScheme.hpp"
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -170,11 +171,28 @@ RunConfig IO::loadExam(const std::string& path) const {
 
     // CHECK: INPUT_VALIDATE
     if (c.cfl <= 0 || c.cfl > 1) input.error("cfl", "must be in (0, 1]");
-    if (c.endTime <= 0) input.error("t_end", "must be positive");
+    if (c.endTime < 0 || (c.endTime==0 && c.caseName!="recon_sin")) input.error("t_end", "must be positive");
     if (c.gamma <= 1) input.error("gamma", "must exceed 1");
     if (c.xMax <= c.xMin) input.error("xmax", "must exceed xmin");
     if ((c.boundary == "periodic") != (c.rightBoundary == "periodic"))
         input.error("bc_right", "periodicity requires both boundaries");
+    if (scalarTest(c.caseName)) {
+        if (!scalarMethod(c.scheme)) input.error("scheme","not a scalar method");
+        if (c.solver!="none") input.error("flux","scalar method requires none");
+        if (c.boundary!="periodic" || c.rightBoundary!="periodic") input.error("bc_left","scalar models require periodic boundaries");
+        if (c.xMin!=0 || c.xMax!=1) input.error("xmax","scalar models use [0,1]");
+        if (c.caseName=="hopf" && c.scheme!="maccormack" && c.scheme!="maccormack_k0")
+            input.error("scheme","Hopf requires MacCormack");
+        if (c.caseName=="recon_sin" && c.endTime!=0) input.error("t_end","reconstruction only uses t_end=0");
+        const auto alternating=input.optional("alternate","false");
+        if (alternating!="true" && alternating!="false") input.error("alternate","expected true or false");
+        c.maccormackAlternate=alternating=="true";
+        if (input.has("output_format") && input.take("output_format")!="csv")
+            input.error("output_format","only csv is supported");
+        if (c.checkpointEvery || !c.outputTimes.empty()) input.error("checkpoint_every","scalar runs save only final profiles");
+        input.finish();
+        return c;
+    }
     const bool cross = c.scheme == "cross_q0" || c.scheme == "cross_q1" ||
         c.scheme == "cross_q2" || c.scheme == "cross_q12";
     const bool highOrder = c.scheme == "eno3" || c.scheme == "weno5";

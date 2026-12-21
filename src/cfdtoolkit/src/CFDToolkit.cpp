@@ -1,4 +1,6 @@
 #include "CFDToolkit.hpp"
+#include "ScalarRun.hpp"
+#include "ScalarScheme.hpp"
 #include "RegularMesh.hpp"
 #include "OutflowBoundary.hpp"
 #include "PeriodicBoundary.hpp"
@@ -67,7 +69,7 @@ bool isCross(const std::string& scheme) {
 }
 // CHECK: RIEMANN_FACTORY
 const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll, const HLLCRiemann& hllc) {
-    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || config.scheme.rfind("maccormack",0)==0))) return exact;
+    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || scalarTest(config.caseName) || config.scheme.rfind("maccormack",0)==0))) return exact;
     if (config.solver == "hll") return hll;
     if (config.solver == "hllc") return hllc;
     throw std::invalid_argument("unsupported Riemann solver");
@@ -153,6 +155,7 @@ public:
         riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
+        if (scalarTest(config_.caseName)) return;
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
         else if(config_.scheme=="gk") scheme_=std::make_unique<GodunovKolganScheme>(physics_,riemann_);
         else if(config_.scheme=="gkr") scheme_=std::make_unique<GodunovKolganRodionovScheme>(physics_,riemann_);
@@ -168,6 +171,7 @@ public:
         config_.right=initial_.rightState();
     }
     ResultMetrics run() {
+        if (scalarTest(config_.caseName)) return runScalar(config_);
         const auto start=std::chrono::steady_clock::now();
         namespace fs=std::filesystem;
         if(!config_.resumeDirectory.empty()) {

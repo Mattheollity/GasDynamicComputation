@@ -49,31 +49,31 @@ std::size_t Scheme::solve(ComputationTask& task) const {
                 Step step{mesh,state,dt,nullptr,p.stepOffset+steps};
                 evaluate(step);
             } else {
-            // A rejected step must leave both the physical state and the moving mesh unchanged.
-            const SimulationState saved = state;
-            std::vector<double> faces;
-            if (!state.mass.empty()) {
-                faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
-                for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
-            }
-            for (;;) {
-                try {
-                    Step step{mesh, state, dt, nullptr, p.stepOffset+steps};
-                    evaluate(step);
-                    break;
-                } catch (const std::domain_error&) {
-                    state = saved;
-                    // Restore in a safe order to avoid transient inverted cells.
-                    for (int i = 0; i < static_cast<int>(faces.size()); ++i)
-                        if (faces[i] < mesh.face(i)) mesh.move(i, faces[i]);
-                    for (int i = static_cast<int>(faces.size())-1; i >= 0; --i)
-                        if (faces[i] > mesh.face(i)) mesh.move(i, faces[i]);
-                    dt *= 0.5;
-                    if (dt <= 0 || dt < p.minDt ||
-                        dt < 1e-14 * std::max(1.0, std::abs(state.time)))
-                        throw std::runtime_error("step rejected: minimum time step reached");
+                // A rejected step must leave both the physical state and the moving mesh unchanged.
+                const SimulationState saved = state;
+                std::vector<double> faces;
+                if (!state.mass.empty()) {
+                    faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
+                    for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
                 }
-            }
+                for (;;) {
+                    try {
+                        Step step{mesh, state, dt, nullptr, p.stepOffset+steps};
+                        evaluate(step);
+                        break;
+                    } catch (const std::domain_error&) {
+                        state = saved;
+                        // Restore in a safe order to avoid transient inverted cells.
+                        for (int i = 0; i < static_cast<int>(faces.size()); ++i)
+                            if (faces[i] < mesh.face(i)) mesh.move(i, faces[i]);
+                        for (int i = static_cast<int>(faces.size())-1; i >= 0; --i)
+                            if (faces[i] > mesh.face(i)) mesh.move(i, faces[i]);
+                        dt *= 0.5;
+                        if (dt <= 0 || dt < p.minDt ||
+                            dt < 1e-14 * std::max(1.0, std::abs(state.time)))
+                            throw std::runtime_error("step rejected: minimum time step reached");
+                    }
+                }
             }
             state.time += dt;
             ++steps;
