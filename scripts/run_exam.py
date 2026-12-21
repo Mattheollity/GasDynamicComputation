@@ -50,7 +50,7 @@ def jobs(quick, high_only):
     for test in tests:
         if test == "smooth":
             continue
-        for flux in ("roe", "roe_nofix", "osher", "hll", "hllc"):
+        for flux in ("exact", "roe", "roe_nofix", "osher", "hll", "hllc"):
             yield test, "godunov", flux, 100, .8, {}
     for test in ("sod", "toro3"):
         for scheme in ("cross_q0", "cross_q1", "cross_q2", "cross_q12"):
@@ -62,7 +62,7 @@ def jobs(quick, high_only):
             yield "lin_sine", scheme, "none", n, .8 if scheme=="maccormack" else .5, {}
     for n in ([20] if quick else [20, 40, 80, 160, 320]):
         yield "hopf", "maccormack", "none", n, .8, {}
-    for test in ("adv_step", "adv_sin2"):
+    for test in ("adv_step",):
         for scheme in (*SCALAR, *TVD, *LIMIT):
             for n in ([100] if quick else [100, 400]):
                 yield test, scheme, "none", n, .5, {}

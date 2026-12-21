@@ -16,9 +16,8 @@ Primitive slope(Primitive a, Primitive b, Primitive c) {
         minmod(b.velocity-a.velocity,c.velocity-b.velocity),
         minmod(b.pressure-a.pressure,c.pressure-b.pressure)};
 }
-Primitive reconstruct(Primitive c, Primitive s, double sign, const Physics& physics) {
-    Primitive p{c.density+sign*s.density,c.velocity+sign*s.velocity,c.pressure+sign*s.pressure};
-    return physics.positive(p) ? p : c;
+Primitive reconstruct(Primitive c, Primitive s, double sign) {
+    return {c.density+sign*s.density,c.velocity+sign*s.velocity,c.pressure+sign*s.pressure};
 }
 
 }
@@ -52,19 +51,18 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
     // CHECK: GKR_PREDICTOR
     if(method==2) {
         for(int i=0;i<n;++i) {
-            Primitive left=reconstruct(original[at(i)],slopes[at(i)],-0.5,physics);
-            Primitive right=reconstruct(original[at(i)],slopes[at(i)],0.5,physics);
+            Primitive left=reconstruct(original[at(i)],slopes[at(i)],-0.5);
+            Primitive right=reconstruct(original[at(i)],slopes[at(i)],0.5);
             const Conservative u=physics.conserve(original[at(i)]),fl=physics.flux(left),fr=physics.flux(right);
             double f=0.5*step.dt/mesh.dx(i);
-            try {centers[at(i)]=physics.primitive({u.density-f*(fr.density-fl.density),
-                u.momentum-f*(fr.momentum-fl.momentum),u.energy-f*(fr.energy-fl.energy)});}
-            catch(const std::domain_error&) {centers[at(i)]=original[at(i)];}
+            centers[at(i)]=physics.primitive({u.density-f*(fr.density-fl.density),
+                u.momentum-f*(fr.momentum-fl.momentum),u.energy-f*(fr.energy-fl.energy)});
         }
     }
     std::vector<Conservative> flux(n+1);
     for(int i=0;i<=n;++i) {
-        Primitive left=reconstruct(centers[at(i-1)],slopes[at(i-1)],0.5,physics);
-        Primitive right=reconstruct(centers[at(i)],slopes[at(i)],-0.5,physics);
+        Primitive left=reconstruct(centers[at(i-1)],slopes[at(i-1)],0.5);
+        Primitive right=reconstruct(centers[at(i)],slopes[at(i)],-0.5);
         flux[static_cast<std::size_t>(i)]=riemann.interfaceFlux(left,right);
     }
     for(int i=0;i<n;++i) {

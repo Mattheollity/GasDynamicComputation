@@ -50,6 +50,12 @@ def main():
     parser.add_argument("--results", type=Path, default=Path("results"))
     args = parser.parse_args()
     runs = [read_run(p) for p in sorted(args.raw.rglob("run_info.txt"))]
+    # One physical run gives both errors on the two disjoint profile regions.
+    for row, profile in list(runs):
+        if row["test"]=="adv_step":
+            errors=[float(p["error"]) for p in profile if float(p["x"])>0.4]
+            other=dict(row,test="adv_sin2",L1=sum(errors)/row["N"],Linf=max(errors))
+            runs.append((other,profile))
     args.results.mkdir(parents=True, exist_ok=True)
     with (args.results / "failures.csv").open("w", newline="") as stream:
         writer=csv.writer(stream)
@@ -62,7 +68,7 @@ def main():
     runs = [(r, p) for r, p in runs if not r["profile_parts"]]
     rows = [row for row, _ in runs]
     def canonical(r):
-        return r["variables"] == "characteristic" and not r["alternate"] and (r["kappa"] == (0 if r["scheme"]=="maccormack_k0" else 1)) and r["energy_form"] in ("internal","legacy") and not (
+        return r["variables"] == "characteristic" and not r["alternate"] and (r["kappa"] == (0 if r["scheme"]=="maccormack_k0" else 1)) and r["energy_form"] in ("internal","legacy") and not (r["test"]=="toro2" and r["scheme"]=="maccormack" and r["CFL"]!=.2) and not (
             r["scheme"] == "weno5" and r["test"] == "smooth" and r["dt_mode"] == "cfl")
     def label(r):
         extra = ("/" + r["variables"] if r["variables"] != "characteristic" else "")
@@ -72,7 +78,7 @@ def main():
             extra += f"/k={r['kappa']}/alt={r['alternate']}"
         if r["scheme"].startswith("cross_"):
             extra += "/" + r["energy_form"]
-        if r["test"]=="toro2" and r["scheme"]=="maccormack":
+        if r["scheme"]=="godunov" or (r["test"]=="toro2" and r["scheme"]=="maccormack"):
             extra += f"/C={r['CFL']}"
         return r["scheme"] + "/" + r["flux"] + extra
     args.results.mkdir(parents=True, exist_ok=True)
@@ -128,18 +134,32 @@ def main():
             for a, b in zip(selected, selected[1:]):
                 if a["N"] != b["N"] and min(a["L1"], b["L1"]) > 0:
                     writer.writerow((test, name, a["N"], b["N"],
-                                     math.log(a["L1"]/b["L1"])/math.log(b["N"]/a["N"])))
+                                     math.log(a["Linf" if test=="recon_sin" else "L1"]/b["Linf" if test=="recon_sin" else "L1"])/math.log(b["N"]/a["N"])))
     for test in sorted({r["test"] for r in rows}):
         fig, ax = plt.subplots()
         for name in sorted({label(r) for r in rows if r["test"] == test}):
             selected = sorted((r for r in rows if r["test"] == test and label(r) == name), key=lambda r:r["N"])
-            ax.loglog([r["N"] for r in selected], [r["L1"] for r in selected], "o-", label=name)
-        ax.set(xlabel="N", ylabel="L1 error")
+            ax.loglog([r["N"] for r in selected], [r["Linf" if test=="recon_sin" else "L1"] for r in selected], "o-", label=name)
+        ax.set(xlabel="N", ylabel="Linf error" if test=="recon_sin" else "L1 error")
         ax.legend()
         fig.tight_layout()
         fig.savefig(compare / f"convergence_{test}.png", dpi=150)
         plt.close(fig)
 
+    # All Euler methods together on the required N=200 Sod comparison.
+    selected=[(r,p) for r,p in runs if r["test"]=="sod" and r["N"]==200 and canonical(r)
+              and r["scheme"] in ("godunov","gk","gkr","semenov","eno3","weno5","maccormack")]
+    if selected:
+        fig,axes=plt.subplots(3,1,sharex=True,figsize=(8,9))
+        x=[float(p["x"]) for p in selected[0][1]]
+        for ax,key in zip(axes,("rho","u","p")):
+            ax.plot(x,[float(p[key+"_exact"]) for p in selected[0][1]],"k--",label="exact")
+            for r,p in selected:
+                ax.plot([float(v["x"]) for v in p],[float(v[key]) for v in p],label=r["scheme"])
+            ax.set_ylabel(key)
+        axes[0].legend(ncol=3); axes[-1].set_xlabel("x"); fig.tight_layout()
+        fig.savefig(compare/"sod_N200_all.png",dpi=150)
+        plt.close(fig)
     for row, profile in runs:
         test = row["test"]
         group = (args.results / "hw" / row["scheme"] if row["scheme"] in ("eno3", "weno5", "semenov", "maccormack")
