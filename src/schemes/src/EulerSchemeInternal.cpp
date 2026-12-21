@@ -1,4 +1,6 @@
 #include "EulerSchemeInternal.hpp"
+#include "SemenovReconstruction.hpp"
+#include "PeriodicBoundary.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -29,7 +31,22 @@ void evaluateEuler(Step& step, const Physics& physics, const Riemann& riemann, i
     auto at=[g](int i){return static_cast<std::size_t>(i+g);};
     for(int i=-g;i<n+g;++i) original[at(i)]=physics.primitive({state.density[i],state.momentum[i],state.energy[i]});
     centers=original;
-    if(method!=0) {
+    if(method==3) {
+        const bool periodic=dynamic_cast<const PeriodicBoundary*>(step.boundary)!=nullptr;
+        const int first=periodic ? 0 : -g, count=periodic ? n : n+2*g;
+        std::vector<double> rho(count),u(count),p(count);
+        for (int j=0;j<count;++j) {
+            const auto v=original[at(first+j)];
+            rho[j]=v.density;u[j]=v.velocity;p[j]=v.pressure;
+        }
+        const auto sr=semenovSlopes(rho,periodic,"minmod",false);
+        const auto su=semenovSlopes(u,periodic,"minmod",false);
+        const auto sp=semenovSlopes(p,periodic,"minmod",false);
+        for (int i=-g;i<n+g;++i) {
+            const int j=periodic ? (i+n)%n : i-first;
+            slopes[at(i)]={sr.values[j],su.values[j],sp.values[j]};
+        }
+    } else if(method!=0) {
         for(int i=-g+1;i<n+g-1;++i) slopes[at(i)]=slope(original[at(i-1)],original[at(i)],original[at(i+1)]);
     }
     // CHECK: GKR_PREDICTOR

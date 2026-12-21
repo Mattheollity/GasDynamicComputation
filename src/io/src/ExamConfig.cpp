@@ -179,7 +179,7 @@ RunConfig IO::loadExam(const std::string& path) const {
         c.scheme == "cross_q2" || c.scheme == "cross_q12";
     const bool highOrder = c.scheme == "eno3" || c.scheme == "weno5";
     const bool mac = c.scheme == "maccormack" || c.scheme == "maccormack_k0";
-    if (!cross && !highOrder && !mac && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr")
+    if (!cross && !highOrder && !mac && c.scheme != "godunov" && c.scheme != "gk" && c.scheme != "gkr" && c.scheme != "semenov")
         input.error("scheme", "unknown or not yet lecture-verified scheme");
     if (cross) {
         if (c.solver != "none") input.error("flux", "cross scheme requires none");
@@ -206,7 +206,7 @@ RunConfig IO::loadExam(const std::string& path) const {
     if (input.has("output_format") && input.take("output_format") != "csv")
         input.error("output_format", "only csv is currently supported");
     const std::string reconstruction = highOrder ? c.scheme :
-        (c.scheme == "gk" || c.scheme == "gkr" ? "minmod" : "none");
+        (c.scheme == "semenov" ? "semenov" : c.scheme == "gk" || c.scheme == "gkr" ? "minmod" : "none");
     if (input.has("recon") && input.take("recon") != reconstruction)
         input.error("recon", "not available for this scheme");
     if (input.has("limiter") && input.take("limiter") != (highOrder ? "none" : reconstruction))
