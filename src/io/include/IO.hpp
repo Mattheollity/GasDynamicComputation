@@ -27,6 +27,8 @@ struct RunConfig {
     Primitive right{0.125, 0.0, 0.1};
     double gamma = 1.4;
     double cfl = 0.45;
+    double startupCfl = 0.0;
+    std::size_t startupSteps = 0;
     std::string crossEnergy = "legacy";
     double viscosityLinear = 0.0;
     double viscosityQuadratic = 2.0;

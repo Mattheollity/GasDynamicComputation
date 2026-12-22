@@ -12,6 +12,8 @@ struct SolveParameters {
     double minDt = 0.0;
     double maxDt = 1.0;
     double cfl = 0.45;
+    double startupCfl = 0.0;
+    std::size_t startupSteps = 0;
     int threads = 1;
     bool retryRejectedSteps = true;
     std::size_t stepOffset = 0;

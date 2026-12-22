@@ -12,6 +12,8 @@
 \raggedbottom
 \sloppy
 \begin{document}
+\input{maccormack_updated.tex}
+\newpage
 \begin{center}{\Large\bfseries ДЗ 4. Схема Мак-Кормака (§23)}\\[2mm] Группа Б23-221\\ Сушков М., Рубин Г., Биткулов А.\end{center}
 \par\medskip\textbf{1. Алгоритм.} Предиктор вперёд и корректор назад (23.11): $U_i^*=U_i^n-\lambda(F_{i+1}^n-F_i^n)$, $U_i^{n+1}=\tfrac12[U_i^n+U_i^*-\lambda(F_i^*-F_{i-1}^*)]$, $\lambda=\tau/\Delta x$. При чередовании направления разностей меняются местами. Добавка вязкости по старому слою (23.17–18): $D_{i+1/2}=\epsilon_{i+1/2}(U_{i+1}^n-U_i^n)$, $U_i^{n+1}\gets U_i^{n+1}+D_{i+1/2}-D_{i-1/2}$, $\epsilon_{i+1/2}=\min(0.25,\kappa\max(\nu_i,\nu_{i+1}))$, $\nu_i=|p_{i+1}-2p_i+p_{i-1}|/(p_{i+1}+2p_i+p_{i-1})$. Датчик усиливает диссипацию возле сильных градиентов давления; в гладкой области он мал. При $\kappa=0$ добавки нет.
 \par\medskip\textbf{2. Скалярные задачи.} Линейный перенос и уравнение Хопфа $u_t+(u^2/2)_x=0$ (§23.9, §23.14), $C=0.8$. $L_1=N^{-1}\sum_i|u_i-\bar u_i^{ex}|$.\begin{center}\small

@@ -1,0 +1,34 @@
+Numerical tolerances: 40/40
+Completed result rows: 368
+Mandatory markers: 29/29
+ART_VISC src/schemes/src/CrossScheme.cpp:41
+BOUNDARY src/cfdtoolkit/src/CFDToolkit.cpp:57
+CFL_DT src/schemes/src/Scheme.cpp:10
+CHAR_VARS src/physics/src/EulerCharacteristics.cpp:14
+CROSS_ENERGY src/schemes/src/CrossScheme.cpp:69
+CROSS_STEP src/schemes/src/CrossScheme.cpp:26
+ENO3_RECON src/schemes/src/Reconstruction.cpp:17
+ENTROPY_FIX src/riemann/src/RoeRiemann.cpp:15
+GKR_PREDICTOR src/schemes/src/EulerSchemeInternal.cpp:52
+GODUNOV_STEP src/schemes/src/GodunovScheme.cpp:4
+INPUT_PARSE src/io/src/ExamConfig.cpp:152
+KOLGAN_RECON src/schemes/src/EulerSchemeInternal.cpp:13
+LIN_BW src/schemes/src/ScalarScheme.cpp:52
+LIN_LF src/schemes/src/ScalarScheme.cpp:48
+LIN_LW src/schemes/src/ScalarScheme.cpp:50
+LIN_UPWIND src/schemes/src/ScalarScheme.cpp:46
+MACCORMACK_STEP src/schemes/src/MacCormackScheme.cpp:23
+MACCORMACK_VISC src/schemes/src/MacCormackScheme.cpp:43
+RIEMANN_EXACT src/riemann/src/ExactRiemann.cpp:49
+RIEMANN_FACTORY src/cfdtoolkit/src/CFDToolkit.cpp:72
+RIEMANN_HLL src/riemann/src/HLLRiemann.cpp:6
+RIEMANN_HLLC src/riemann/src/HLLCRiemann.cpp:7
+RIEMANN_OSHER src/riemann/src/OsherRiemann.cpp:6
+RIEMANN_ROE src/riemann/src/RoeRiemann.cpp:21
+RK3_SSP src/schemes/src/HighOrderScheme.cpp:77
+SEMENOV_LIMIT src/schemes/src/SemenovReconstruction.cpp:12
+TEST_CONSERVATION tests/exam_contract.py:69
+TVD_LIMITER src/schemes/src/ScalarScheme.cpp:19
+WENO5_WEIGHTS src/schemes/src/Reconstruction.cpp:28
+Manual checks: actual cluster execution, individual lecture notes, authorship, oral defense.
+Local result: PASS

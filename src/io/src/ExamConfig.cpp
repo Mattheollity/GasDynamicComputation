@@ -195,6 +195,12 @@ RunConfig IO::loadExam(const std::string& path) const {
         input.finish();
         return c;
     }
+    if (input.has("startup_cfl") || input.has("startup_steps")) {
+        c.startupCfl = input.number("startup_cfl");
+        c.startupSteps = input.integer("startup_steps", 1, 100000000);
+        if (c.startupCfl <= 0 || c.startupCfl > c.cfl)
+            input.error("startup_cfl", "must be in (0, cfl]");
+    }
     const bool cross = c.scheme == "cross_q0" || c.scheme == "cross_q1" ||
         c.scheme == "cross_q2" || c.scheme == "cross_q12";
     const bool highOrder = c.scheme == "eno3" || c.scheme == "weno5";
@@ -223,7 +229,7 @@ RunConfig IO::loadExam(const std::string& path) const {
         const auto alternating=input.optional("alternate","false");
         if (alternating!="true" && alternating!="false") input.error("alternate","expected true or false");
         c.maccormackAlternate=alternating=="true";
-    } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc" && c.solver != "roe" && c.solver != "roe_nofix" && c.solver != "osher") {
+    } else if (c.solver != "exact" && c.solver != "hll" && c.solver != "hllc" && c.solver != "roe" && c.solver != "roe_nofix" && c.solver != "roe_raw" && c.solver != "osher") {
         input.error("flux", "unknown or not yet implemented Riemann solver");
     }
     if (input.has("output_format") && input.take("output_format") != "csv")

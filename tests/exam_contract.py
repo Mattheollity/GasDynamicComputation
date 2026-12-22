@@ -23,6 +23,22 @@ def conserved(path):
     return totals
 
 
+def lagrangian_totals(directory, suffix):
+    with (directory / f"profile_{suffix}.csv").open() as stream:
+        cells = list(csv.DictReader(stream))
+    with (directory / f"nodes_{suffix}.csv").open() as stream:
+        nodes = list(csv.DictReader(stream))
+    mass = energy = 0.0
+    for i, cell in enumerate(cells):
+        width = float(nodes[i+1]["x"]) - float(nodes[i]["x"])
+        cell_mass = width * float(cell["rho"])
+        # §13.8: kinetic energy uses the two nodal half-masses.
+        kinetic = (float(nodes[i]["u"])**2 + float(nodes[i+1]["u"])**2) / 4
+        mass += cell_mass
+        energy += cell_mass * (float(cell["e"]) + kinetic)
+    return mass, energy
+
+
 def main():
     binary, source = sys.argv[1:]
     with tempfile.TemporaryDirectory() as tmp:
@@ -37,6 +53,12 @@ def main():
         input_file.write_text(base + "unexpected = 1\n")
         bad = run(binary, "validate", input_file)
         assert bad.returncode and ": unexpected:" in bad.stderr, bad.stderr
+        input_file.write_text(base + "startup_cfl = 0.2\n")
+        bad = run(binary, "validate", input_file)
+        assert bad.returncode and "startup_steps" in bad.stderr, bad.stderr
+        input_file.write_text(base + "startup_cfl = 0.9\nstartup_steps = 5\n")
+        bad = run(binary, "validate", input_file)
+        assert bad.returncode and "startup_cfl" in bad.stderr, bad.stderr
         input_file.write_text(base)
         good = run(binary, "run", input_file)
         assert good.returncode == 0, good.stderr
@@ -53,6 +75,21 @@ def main():
             assert run(binary, "validate", Path(source) / f"{test}.ini").returncode == 0
         cfg = json.loads((output / "effective_config.json").read_text())
         assert cfg["case"] == "smooth"
+
+        # Closed Lagrangian domain: weighted energy form §13.8.
+        cross = (Path(source) / "sod.ini").read_text()
+        fields = {"scheme": "cross_q12", "flux": "none", "N": 200, "cfl": .3,
+                  "bc_left": "reflective", "bc_right": "reflective",
+                  "output_dir": root / "cross"}
+        input_file.write_text("\n".join(
+            f"{key} = {fields[key]}" if key in fields else line
+            for line in cross.splitlines() for key in [line.split("=", 1)[0].strip()]
+        ) + "\nenergy_form = weighted\n")
+        good = run(binary, "run", input_file)
+        assert good.returncode == 0, good.stderr
+        initial = lagrangian_totals(root / "cross", "t_0.00000000")
+        final = lagrangian_totals(root / "cross", "final")
+        assert max(abs(a - b) for a, b in zip(initial, final)) < 1e-12
 
 
 if __name__ == "__main__":

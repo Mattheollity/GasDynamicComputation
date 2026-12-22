@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p results/compare
-{ hostname; uname -a; lscpu; c++ --version; } > results/compare/machine.txt
+bash scripts/machine_info.sh > results/compare/machine.txt 2>&1
 python3 scripts/run_exam.py "$@"
 python3 scripts/run_exam.py "$@" --profile
 python3 scripts/postprocess.py

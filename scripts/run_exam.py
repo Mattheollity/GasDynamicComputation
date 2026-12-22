@@ -32,7 +32,11 @@ def jobs(quick, high_only):
                 cfl = .4
         flux = "hllc" if high else "none" if scheme.startswith("maccormack") else "exact"
         for n in cells:
-            yield test, scheme, flux, n, cfl, {}
+            # §23.17 uses C=.2 on Toro 2. A short smaller startup step
+            # prevents the initial predictor from leaving the admissible set.
+            options = {"startup_cfl": .05, "startup_steps": 5} if (
+                test == "toro2" and scheme == "maccormack") else {}
+            yield test, scheme, flux, n, cfl, options
             if scheme == "weno5" and test == "smooth":
                 yield test, scheme, flux, n, cfl, {"dt_mode": "cfl"}
             if high and test in ("toro3", "toro4") and n in (100, 200):
@@ -51,7 +55,10 @@ def jobs(quick, high_only):
         if test == "smooth":
             continue
         for flux in ("exact", "roe", "roe_nofix", "osher", "hll", "hllc"):
-            yield test, "godunov", flux, 100, .8, {}
+            # §17.12 and §18: use the same startup for every Riemann flux.
+            yield test, "godunov", flux, 100, .8, {"startup_cfl": .2, "startup_steps": 5}
+        if test == "toro2":
+            yield test, "godunov", "roe_raw", 100, .8, {"startup_cfl": .2, "startup_steps": 5}
     for test in ("sod", "toro3"):
         for scheme in ("cross_q0", "cross_q1", "cross_q2", "cross_q12"):
             for form in ("internal", "divergence", "weighted"):
@@ -82,7 +89,10 @@ def main():
     binary = args.binary.resolve()
     raw = root / "results/raw"
     for test, scheme, flux, n, cfl, options in jobs(args.quick, args.high_order_only):
-        tag = "_".join(f"{key}{value}" for key, value in options.items())
+        # The startup schedule is part of the canonical configuration,
+        # not a second result row. Replace previous canonical outputs.
+        tag = "_".join(f"{key}{value}" for key, value in options.items()
+                       if key not in ("startup_cfl", "startup_steps"))
         case = raw / test / scheme / f"{flux}_N{n}_C{cfl}{'_'+tag if tag else ''}"
         if args.profile:
             if scheme not in HIGH or n != (160 if test == "smooth" else 200 if test == "sod" else 100) or options:

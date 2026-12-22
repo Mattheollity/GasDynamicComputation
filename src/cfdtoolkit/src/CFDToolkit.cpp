@@ -74,7 +74,7 @@ const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, c
     if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || config.scheme.rfind("maccormack",0)==0))) return exact;
     if (config.solver == "hll") return hll;
     if (config.solver == "hllc") return hllc;
-    if (config.solver == "roe" || config.solver == "roe_nofix") return roe;
+    if (config.solver == "roe" || config.solver == "roe_nofix" || config.solver == "roe_raw") return roe;
     if (config.solver == "osher") return osher;
     throw std::invalid_argument("unsupported Riemann solver");
 }
@@ -156,7 +156,7 @@ public:
         mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells),isHighOrder(config_.scheme) ? 3 : 2),
         initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
         exactRiemann_(physics_),hllRiemann_(physics_),hllcRiemann_(physics_),
-        roeRiemann_(physics_,config_.solver!="roe_nofix"),osherRiemann_(physics_),
+        roeRiemann_(physics_, config_.solver!="roe_nofix", config_.solver=="roe"),osherRiemann_(physics_),
         riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_,roeRiemann_,osherRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
@@ -274,7 +274,13 @@ public:
         parameters.startTime=config_.startTime;
         parameters.endTime=config_.endTime;
         parameters.cfl=config_.cfl;
-        if(config_.spatial5TimeStep) parameters.cfl*=std::pow(grid.dx(),2.0/3);
+        parameters.startupCfl=config_.startupCfl;
+        parameters.startupSteps=config_.startupSteps;
+        if (config_.spatial5TimeStep) {
+            const double scale = std::pow(grid.dx(),2.0/3);
+            parameters.cfl *= scale;
+            parameters.startupCfl *= scale;
+        }
         parameters.retryRejectedSteps=config_.examInput.empty();
         parameters.stepOffset=stepOffset;
         parameters.minDt=config_.minDt;
@@ -323,6 +329,8 @@ public:
                  << "compiler=" << CFD_COMPILER << '\n'
                  << "flags=" << CFD_BUILD_FLAGS << '\n'
                  << "date=" << timestamp() << '\n';
+            if (config_.solver=="roe" || config_.solver=="roe_raw" || config_.solver=="roe_nofix")
+                info << "roe_hll_fallbacks=" << roeRiemann_.fallbackCount() << '\n';
             if (config_.scheme=="semenov")
                 info << "passes=" << static_cast<const LimitedReconstructionScheme&>(*scheme_).passes() << '\n';
             if (config_.profileParts) {

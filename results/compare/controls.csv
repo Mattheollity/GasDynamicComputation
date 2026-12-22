@@ -1,0 +1,41 @@
+check,value,relation,limit,status
+upwind/lin_sine/order 160-320,0.9779904269781386,>=,0.85,pass
+lax_friedrichs/lin_sine/order 160-320,0.9348791830931646,>=,0.85,pass
+lax_wendroff/lin_sine/order 160-320,1.999768655422131,>=,1.85,pass
+beam_warming/lin_sine/order 160-320,1.9997686559344188,>=,1.85,pass
+tvd_minmod/adv_step/N=100/TV_growth,8.881784197001252e-16,<=,1e-10,pass
+tvd_vanleer/adv_step/N=100/TV_growth,3.1086244689504383e-15,<=,1e-10,pass
+tvd_superbee/adv_step/N=100/TV_growth,1.7763568394002505e-15,<=,1e-10,pass
+tvd_mc/adv_step/N=100/TV_growth,2.220446049250313e-15,<=,1e-10,pass
+semenov_sim/adv_step/N=100/TV_growth,1.3322676295501878e-15,<=,1e-10,pass
+lax_wendroff/adv_step/N=100/TV_growth,0.5022948676012362,>=,0.001,pass
+godunov/smooth/order 80-160,0.927481185897619,>=,0.85,pass
+gkr/smooth/order 80-160,1.8379719953191342,>=,1.8,pass
+eno3/smooth/order 80-160,2.998727603875323,>=,2.7,pass
+weno5/smooth/order 80-160,5.015524989096409,>=,4.5,pass
+maccormack/smooth/order 80-160,1.9995454599039248,>=,1.8,pass
+eno3/smooth/N=160/L1,4.046480055654167e-06,<=,1e-05,pass
+eno3/toro1/N=100/L1,0.0056593483619182825,<=,0.0086,pass
+eno3/toro2/N=100/L1,0.012210843250526949,<=,0.018,pass
+eno3/toro3/N=100/L1,0.10348898421952629,<=,0.16,pass
+eno3/toro4/N=100/L1,0.3219330312107237,<=,0.5,pass
+eno3/toro5/N=100/L1,0.03965813075866768,<=,0.06,pass
+weno5/smooth/N=160/L1,8.599145335380642e-09,<=,5e-08,pass
+weno5/toro1/N=100/L1,0.0048226846539737925,<=,0.0074,pass
+weno5/toro2/N=100/L1,0.009972310653431396,<=,0.015,pass
+weno5/toro3/N=100/L1,0.08935327125551229,<=,0.14,pass
+weno5/toro4/N=100/L1,0.27270255593300313,<=,0.42,pass
+weno5/toro5/N=100/L1,0.03135639948211428,<=,0.048,pass
+semenov_sim/recon_sin/N=256/Linf,5.0209959388314296e-05,<=,7.5e-05,pass
+semenov_mm/adv_step/N=100/L1,0.04925610494906484,<=,0.064,pass
+semenov_mm/adv_sin2/N=100/L1,0.005957220454192657,<=,0.009,pass
+semenov_sim/adv_step/N=100/L1,0.03642651173384453,<=,0.047,pass
+semenov_sim/adv_sin2/N=100/L1,0.0037762923773618402,<=,0.0057,pass
+maccormack/lin_sine/order 160-320,1.9997601049903213,>=,1.9,pass
+maccormack/hopf/order 160-320,1.9740428284346403,>=,1.85,pass
+maccormack/lin_sine/N=160/L1,0.0003700282623836015,<=,0.00056,pass
+maccormack/sod/N=200/L1,0.004624684697709946,<=,0.0065,pass
+maccormack/toro1/N=200/L1,0.00554543920455696,<=,0.0081,pass
+maccormack/toro3/N=200/L1,0.14253616264807392,<=,0.21,pass
+maccormack/toro4/N=200/L1,0.39819775949805525,<=,0.6,pass
+maccormack_k0/sod/N=200/L1,0.020452241669144673,>=,0.02,pass

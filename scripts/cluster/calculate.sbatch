@@ -12,6 +12,6 @@ fi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j "${SLURM_CPUS_PER_TASK}"
 mkdir -p results/compare
-{ hostname; uname -a; lscpu; c++ --version; } > results/compare/machine.txt
+bash scripts/machine_info.sh > results/compare/machine.txt 2>&1
 python3 scripts/run_exam.py "$@"
 python3 scripts/run_exam.py "$@" --profile

@@ -1,10 +1,17 @@
 #include "RoeRiemann.hpp"
+#include "HLLRiemann.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace cfd {
 namespace {
+bool admissible(const Conservative& q) {
+    return std::isfinite(q.density) && std::isfinite(q.momentum) &&
+        std::isfinite(q.energy) && q.density > 0 &&
+        q.energy - 0.5*q.momentum*q.momentum/q.density > 0;
+}
+
 // CHECK: ENTROPY_FIX
 double absoluteSpeed(double lambda,double l,double r,bool fix) {
     const double delta=fix && r>l ? std::max({0.0,lambda-l,r-lambda}) : 0;
@@ -23,6 +30,21 @@ Conservative RoeRiemann::interfaceFlux(Primitive l,Primitive r) const {
     const std::array<double,3> alpha{(dp-rho*a*du)/(2*a2),r.density-l.density-dp/a2,
                                     (dp+rho*a*du)/(2*a2)};
     const std::array<Conservative,3> vectors{{{1,u-a,h-u*a},{1,u,u*u/2},{1,u+a,h+u*a}}};
+    // §17.10, (17.15): Roe's linearized intermediate states can have
+    // negative density or pressure. Use the lecture's HLL flux on this
+    // interface only; the raw Roe variants retain the original behavior.
+    if (positivityFix_) {
+        Conservative intermediate = ul;
+        for (int k = 0; k < 2; ++k) {
+            intermediate.density += alpha[k]*vectors[k].density;
+            intermediate.momentum += alpha[k]*vectors[k].momentum;
+            intermediate.energy += alpha[k]*vectors[k].energy;
+            if (!admissible(intermediate)) {
+                ++fallbackCount_;
+                return HLLRiemann(physics_).interfaceFlux(l,r);
+            }
+        }
+    }
     const double al=physics_.soundSpeed(l),ar=physics_.soundSpeed(r);
     const std::array<double,3> speed{absoluteSpeed(u-a,l.velocity-al,r.velocity-ar,entropyFix_),
         std::abs(u),absoluteSpeed(u+a,l.velocity+al,r.velocity+ar,entropyFix_)};

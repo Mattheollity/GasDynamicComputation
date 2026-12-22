@@ -4,11 +4,13 @@ import csv
 import json
 import math
 from exam_controls import write_controls
+from exam_conclusions import write_conclusions
 from pathlib import Path
 
 
 COLUMNS = ("scheme", "flux", "test", "N", "CFL", "t_end", "L1", "Linf",
-           "cpu_s", "steps", "TV_growth")
+           "cpu_s", "steps", "TV_growth", "startup_cfl", "startup_steps",
+           "roe_hll_fallbacks")
 
 
 def read_run(info_path):
@@ -34,6 +36,9 @@ def read_run(info_path):
                N=n, CFL=config["cfl"], t_end=config["end_time"],
                L1=l1, Linf=linf, cpu_s=float(info["cpu_s"]), steps=int(info["steps"]),
                TV_growth=info.get("TV_growth", "") if config["case"] != "recon_sin" else "",
+               startup_cfl=config.get("startup_cfl", 0),
+               startup_steps=config.get("startup_steps", 0),
+               roe_hll_fallbacks=info.get("roe_hll_fallbacks", ""),
                scalar=scalar, kappa=config.get("kappa", 1), alternate=config.get("alternate",False),
                energy_form=config.get("energy_form","internal"), passes=info.get("passes",""),
                step_s=info.get("step_s",""))
@@ -59,7 +64,7 @@ def main():
             runs.append((other,profile))
     args.results.mkdir(parents=True, exist_ok=True)
     with (args.results / "failures.csv").open("w", newline="") as stream:
-        writer=csv.writer(stream)
+        writer=csv.writer(stream, lineterminator="\n")
         writer.writerow(("run","reason"))
         for path in sorted(args.raw.rglob("failure.txt")):
             writer.writerow((str(path.parent.relative_to(args.raw)),path.read_text().strip()))
@@ -86,23 +91,24 @@ def main():
     compare = args.results / "compare"
     compare.mkdir(exist_ok=True)
     with (args.results / "table.csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=COLUMNS, extrasaction="ignore")
+        writer = csv.DictWriter(stream, fieldnames=COLUMNS, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         writer.writerows(r for r in rows if canonical(r))
     write_controls([r for r in rows if canonical(r)],compare/"controls.csv")
+    write_conclusions([r for r in rows if canonical(r)],compare/"conclusions.md")
 
     # Comparison variants have their own table to keep the checker rows unambiguous.
     for scheme in ("eno3", "weno5", "semenov", "maccormack"):
         folder = args.results / "hw" / scheme
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "variants.csv").open("w", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=(*COLUMNS, "variables", "dt_mode", "kappa", "alternate", "passes", "step_s"), extrasaction="ignore")
+            writer = csv.DictWriter(stream, fieldnames=(*COLUMNS, "variables", "dt_mode", "kappa", "alternate", "passes", "step_s"), extrasaction="ignore", lineterminator="\n")
             writer.writeheader()
             writer.writerows(r for r in rows if r["scheme"] == scheme or r["scheme"].startswith(scheme+"_") or (scheme=="semenov" and r["test"] in ("recon_sin","adv_step","adv_sin2")))
     if profiling:
         with (compare / "high_order_profile.csv").open("w", newline="") as stream:
             fields = (*COLUMNS, "characteristics_s", "reconstruction_s", "flux_s")
-            writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
+            writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
             writer.writeheader()
             writer.writerows(profiling)
 
@@ -129,7 +135,7 @@ def main():
 
     # Observed order on every test from neighbouring mesh sizes.
     with (compare / "orders.csv").open("w", newline="") as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(("test", "method", "N_coarse", "N_fine", "order"))
         for test, name in sorted({(r["test"], label(r)) for r in rows}):
             selected = sorted((r for r in rows if r["test"] == test and label(r) == name), key=lambda r:r["N"])
@@ -151,7 +157,7 @@ def main():
     # §15.10: width in cells between 10% and 90% of the exact density jump.
     # Exact pressure changes at the shock but not at the contact.
     with (compare/"sod_wave_widths.csv").open("w",newline="") as stream:
-        writer=csv.writer(stream)
+        writer=csv.writer(stream, lineterminator="\n")
         writer.writerow(("scheme","flux","N","CFL","contact_cells","shock_cells","density_overshoot"))
         for r,p in runs:
             if r["test"]!="sod" or r["scheme"].startswith("cross_"):

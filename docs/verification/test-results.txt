@@ -1,0 +1,36 @@
+PASS: mesh_inheritance
+PASS: scheme_architecture
+PASS: high_order
+PASS: exact_riemann
+PASS: cli_cases
+PASS: cli_validation
+PASS: cli_godunov
+PASS: cli_gk
+PASS: cli_gkr
+PASS: cli_vnr
+PASS: cli_eno
+PASS: cli_weno
+PASS: cli_limited
+PASS: cli_maccormack
+PASS: task_workflow
+eno toro1 OK
+eno toro2 OK
+eno toro3 OK
+eno smooth OK
+weno toro1 OK
+weno toro2 OK
+weno toro3 OK
+weno smooth OK
+maccormack toro1 OK
+maccormack toro2 OK
+maccormack toro3 OK
+maccormack smooth OK
+vnr toro1 OK
+vnr toro2 OK
+vnr toro3 OK
+vnr smooth OK
+PASS: numerical_regression
+PASS: exam_contract
+PASS: exam_positive
+
+Re-run exam_contract.py after adding weighted cross energy and startup CFL validation: PASS

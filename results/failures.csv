@@ -1,0 +1,21 @@
+run,reason
+sod/cross_q0/none_N200_C0.3_energy_formweighted,ERROR: invalid internal energy
+sod/maccormack_k0/none_N200_C0.8_alternatetrue,ERROR: nonpositive pressure or invalid state
+toro2/godunov/roe_nofix_N100_C0.8,ERROR: nonpositive pressure or invalid state
+toro2/godunov/roe_raw_N100_C0.8,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.1,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.3,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.4,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.5,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.6,ERROR: nonpositive pressure or invalid state
+toro2/maccormack/none_N200_C0.7,ERROR: nonpositive density
+toro2/maccormack/none_N200_C0.8,ERROR: nonpositive density
+toro2/maccormack_k0/none_N100_C0.2,ERROR: nonpositive pressure or invalid state
+toro2/maccormack_k0/none_N200_C0.2,ERROR: nonpositive pressure or invalid state
+toro3/cross_q0/none_N200_C0.3,ERROR: invalid internal energy
+toro3/cross_q0/none_N200_C0.3_energy_formdivergence,ERROR: Lagrangian mesh tangling
+toro3/cross_q0/none_N200_C0.3_energy_formweighted,ERROR: Lagrangian mesh tangling
+toro3/maccormack_k0/none_N100_C0.4,ERROR: nonpositive pressure or invalid state
+toro3/maccormack_k0/none_N200_C0.4,ERROR: nonpositive pressure or invalid state
+toro5/maccormack_k0/none_N100_C0.8,ERROR: nonpositive pressure or invalid state
+toro5/maccormack_k0/none_N200_C0.8,ERROR: nonpositive pressure or invalid state

@@ -12,6 +12,8 @@
 \raggedbottom
 \sloppy
 \begin{document}
+\input{eno3_updated.tex}
+\newpage
 \begin{center}{\Large\bfseries ДЗ 1. Схема ENO-3 (§21)}\\[2mm] Группа Б23-221\\ Сушков М., Рубин Г., Биткулов А.\end{center}
 \par\medskip\textbf{1. Алгоритм.} В конечнообъёмной схеме $\dot U_i=-(F_{i+1/2}-F_{i-1/2})/\Delta x=L(U)_i$. Реконструкция ведётся в характеристических переменных $w=R^{-1}U$ (§21.12), матрица $R$ вычисляется на грани; поток HLLC (§20, (20.4)–(20.6)). На каждом из трёх этапов SSP-RK3 (21.10) реконструкция повторяется:
 \[U^{(1)}=U^n+\tau L(U^n),\quad U^{(2)}=\tfrac34 U^n+\tfrac14(U^{(1)}+\tau L(U^{(1)})),\quad U^{n+1}=\tfrac13 U^n+\tfrac23(U^{(2)}+\tau L(U^{(2)})).\]

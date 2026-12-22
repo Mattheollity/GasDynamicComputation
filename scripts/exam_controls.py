@@ -48,6 +48,6 @@ def write_controls(rows, destination):
         bound("maccormack",test,200,"L1",limit)
     bound("maccormack_k0","sod",200,"L1",.02,">=")
     with destination.open("w",newline="") as stream:
-        writer=csv.writer(stream)
+        writer=csv.writer(stream, lineterminator="\n")
         writer.writerow(("check","value","relation","limit","status"))
         writer.writerows(checks)

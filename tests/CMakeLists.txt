@@ -38,8 +38,11 @@ endif()
 add_executable(high_order_test high_order.cpp)
 target_link_libraries(high_order_test PRIVATE cfd_schemes)
 add_test(NAME high_order_formulas COMMAND high_order_test)
-# hwlast error thresholds are tested after the production series; a raw
-# near-vacuum failure is a result, not a reason to silently alter the method.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME exam_positive COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/exam_positive.py
+        $<TARGET_FILE:cfdtoolkit> ${PROJECT_SOURCE_DIR}/inputs)
+endif()
 
 
 add_executable(exact_riemann_test exact_riemann.cpp)

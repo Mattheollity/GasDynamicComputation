@@ -31,6 +31,9 @@ std::size_t Scheme::solve(ComputationTask& task) const {
 #else
     if (p.parallelMode == ParallelMode::OpenMP) omp_set_num_threads(p.threads);
 #endif
+    if (p.startupSteps && (!std::isfinite(p.startupCfl) ||
+        p.startupCfl <= 0 || p.startupCfl > p.cfl))
+        throw std::invalid_argument("invalid startup CFL");
     state.time = p.startTime;
     std::vector<double> targets = p.outputTimes;
     targets.push_back(p.endTime);
@@ -43,7 +46,9 @@ std::size_t Scheme::solve(ComputationTask& task) const {
     for (double target : targets) {
         while (state.time < target - 1e-13 * std::max(1.0, std::abs(target))) {
             const double remaining = target - state.time;
-            double dt = std::min({stableDt(mesh, state, p.cfl), p.maxDt, remaining});
+            // §17.12 and §18: smaller CFL on the first accepted steps.
+            const double cfl = p.stepOffset + steps < p.startupSteps ? p.startupCfl : p.cfl;
+            double dt = std::min({stableDt(mesh, state, cfl), p.maxDt, remaining});
             if (!std::isfinite(dt) || dt <= 0 || (dt < p.minDt && remaining > p.minDt))
                 throw std::runtime_error("time step below minimum");
             if (!p.retryRejectedSteps) {
