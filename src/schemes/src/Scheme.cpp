@@ -7,6 +7,7 @@
 #endif
 namespace cfd {
 Scheme::Scheme(const Physics& physics, const Riemann& riemann) : physics_(physics), riemann_(riemann) {}
+// CHECK: CFL_DT
 double Scheme::stableDt(const Mesh& mesh, const SimulationState& state, double cfl) const {
     double result = 1e300;
     for (int i = 0; i < mesh.cells(); ++i) {
@@ -20,6 +21,7 @@ std::size_t Scheme::solve(ComputationTask& task) const {
     SimulationState& state = task.state;
     const SolveParameters& p = task.parameters;
     std::size_t steps = 0;
+    double previousDt=0;
     if (!std::isfinite(p.startTime) || !std::isfinite(p.endTime) || p.endTime < p.startTime ||
         !std::isfinite(p.minDt) || !std::isfinite(p.maxDt) || p.minDt < 0 || p.maxDt <= 0 ||
         p.minDt > p.maxDt || !std::isfinite(p.cfl) || p.cfl <= 0 || p.threads <= 0)
@@ -44,29 +46,37 @@ std::size_t Scheme::solve(ComputationTask& task) const {
             double dt = std::min({stableDt(mesh, state, p.cfl), p.maxDt, remaining});
             if (!std::isfinite(dt) || dt <= 0 || (dt < p.minDt && remaining > p.minDt))
                 throw std::runtime_error("time step below minimum");
-            // A rejected step must leave both the physical state and the moving mesh unchanged.
-            const SimulationState saved = state;
-            std::vector<double> faces;
-            faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
-            for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
-            for (;;) {
-                try {
-                    Step step{mesh, state, dt};
-                    evaluate(step);
-                    break;
-                } catch (const std::domain_error&) {
-                    state = saved;
-                    // Restore in a safe order to avoid transient inverted cells.
-                    for (int i = 0; i <= mesh.cells(); ++i)
-                        if (faces[i] < mesh.face(i)) mesh.move(i, faces[i]);
-                    for (int i = mesh.cells(); i >= 0; --i)
-                        if (faces[i] > mesh.face(i)) mesh.move(i, faces[i]);
-                    dt *= 0.5;
-                    if (dt <= 0 || dt < p.minDt ||
-                        dt < 1e-14 * std::max(1.0, std::abs(state.time)))
-                        throw std::runtime_error("step rejected: minimum time step reached");
+            if (!p.retryRejectedSteps) {
+                Step step{mesh,state,dt,nullptr,p.stepOffset+steps,previousDt};
+                evaluate(step);
+            } else {
+                // A rejected step must leave both the physical state and the moving mesh unchanged.
+                const SimulationState saved = state;
+                std::vector<double> faces;
+                if (!state.mass.empty()) {
+                    faces.reserve(static_cast<std::size_t>(mesh.cells()) + 1);
+                    for (int i = 0; i <= mesh.cells(); ++i) faces.push_back(mesh.face(i));
+                }
+                for (;;) {
+                    try {
+                        Step step{mesh, state, dt, nullptr, p.stepOffset+steps,previousDt};
+                        evaluate(step);
+                        break;
+                    } catch (const std::domain_error&) {
+                        state = saved;
+                        // Restore in a safe order to avoid transient inverted cells.
+                        for (int i = 0; i < static_cast<int>(faces.size()); ++i)
+                            if (faces[i] < mesh.face(i)) mesh.move(i, faces[i]);
+                        for (int i = static_cast<int>(faces.size())-1; i >= 0; --i)
+                            if (faces[i] > mesh.face(i)) mesh.move(i, faces[i]);
+                        dt *= 0.5;
+                        if (dt <= 0 || dt < p.minDt ||
+                            dt < 1e-14 * std::max(1.0, std::abs(state.time)))
+                            throw std::runtime_error("step rejected: minimum time step reached");
+                    }
                 }
             }
+            previousDt=dt;
             state.time += dt;
             ++steps;
             if (p.output) p.output->checkpoint(mesh, state, steps);

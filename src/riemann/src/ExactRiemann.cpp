@@ -46,12 +46,13 @@ double ExactRiemann::guess(Primitive left, Primitive right) const {
     return std::max(1e-14, std::pow(numerator / denominator, 1.0 / power));
 }
 
-double ExactRiemann::pressureStar(Primitive left, Primitive right, int& iterations) const {
+// CHECK: RIEMANN_EXACT
+double ExactRiemann::pressureStar(Primitive left, Primitive right, double initialGuess, int& iterations) const {
     const double separation = right.velocity - left.velocity;
     const double limit = 2.0 * (physics_.soundSpeed(left) + physics_.soundSpeed(right))
         / (physics_.gamma() - 1.0);
     if (separation >= limit) throw std::domain_error("vacuum forms in Riemann problem");
-    double pressure = guess(left, right);
+    double pressure = initialGuess;
     for (int index = 0; index < 100; ++index) {
         const WaveFunction l = wave(pressure, left);
         const WaveFunction r = wave(pressure, right);
@@ -79,7 +80,7 @@ RiemannSolution ExactRiemann::solve(Primitive left, Primitive right) const {
     result.initial.first = left;
     result.initial.second = right;
     result.initialGuess = guess(left, right);
-    result.pressure = pressureStar(left, right, result.iterations);
+    result.pressure = pressureStar(left, right, result.initialGuess, result.iterations);
     result.velocity = 0.5 * (left.velocity + right.velocity
         + wave(result.pressure, right).value - wave(result.pressure, left).value);
     result.density.first = starDensity(result.pressure, left);

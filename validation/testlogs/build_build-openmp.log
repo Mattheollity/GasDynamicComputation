@@ -1,0 +1,17 @@
+[ 12%] Built target cfd_physics
+[ 12%] Built target cfd_filesystem
+[ 19%] Built target cfd_mesh
+[ 25%] Built target cfd_boundary
+[ 32%] Built target cfd_time
+[ 38%] Built target cfd_riemann
+[ 45%] Built target cfd_initial
+[ 54%] Built target cfd_io
+[ 61%] Built target cfd_parallel
+[ 67%] Built target cfd_schemes
+[ 70%] Building CXX object src/cfdtoolkit/CMakeFiles/cfd_cfdtoolkit.dir/src/CFDToolkit.cpp.o
+[ 74%] Linking CXX static library libcfd_cfdtoolkit.a
+[ 87%] Built target cfd_cfdtoolkit
+[ 90%] Linking CXX executable cfd_verification
+[ 93%] Linking CXX executable cfdtoolkit
+[ 96%] Built target cfd_verification
+[100%] Built target cfdtoolkit

@@ -1,6 +1,6 @@
-add_library(cfd_schemes STATIC src/Scheme.cpp src/EulerSchemeInternal.cpp src/GodunovScheme.cpp src/GodunovKolganScheme.cpp src/GodunovKolganRodionovScheme.cpp src/CrossScheme.cpp src/ENOScheme.cpp src/WENOScheme.cpp src/LimitedReconstructionScheme.cpp src/MacCormackScheme.cpp)
+add_library(cfd_schemes STATIC src/Scheme.cpp src/EulerSchemeInternal.cpp src/GodunovScheme.cpp src/GodunovKolganScheme.cpp src/GodunovKolganRodionovScheme.cpp src/CrossScheme.cpp src/HighOrderScheme.cpp src/Reconstruction.cpp src/SemenovReconstruction.cpp src/ScalarScheme.cpp src/LimitedReconstructionScheme.cpp src/MacCormackScheme.cpp)
 target_include_directories(cfd_schemes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(cfd_schemes PUBLIC cfd_physics cfd_mesh cfd_riemann)
+target_link_libraries(cfd_schemes PUBLIC cfd_physics cfd_mesh cfd_riemann cfd_boundary)
 if(CFD_ENABLE_OPENMP)
     target_compile_definitions(cfd_schemes PRIVATE CFD_OPENMP)
     target_link_libraries(cfd_schemes PRIVATE OpenMP::OpenMP_CXX)

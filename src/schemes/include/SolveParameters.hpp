@@ -13,6 +13,8 @@ struct SolveParameters {
     double maxDt = 1.0;
     double cfl = 0.45;
     int threads = 1;
+    bool retryRejectedSteps = true;
+    std::size_t stepOffset = 0;
     ParallelMode parallelMode = ParallelMode::Serial;
     Output* output = nullptr;
     std::vector<double> outputTimes;

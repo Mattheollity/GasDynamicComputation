@@ -1,0 +1,19 @@
+{
+  "case": "toro2",
+  "scheme": "gkr",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "outflow",
+  "gamma": 1.4,
+  "cfl": 0.45,
+  "cells": 100,
+  "x_min": 0,
+  "x_max": 1,
+  "split": 0.5,
+  "end_time": 0.15,
+  "threads": 1,
+  "output": "validation/sample_results/cfl/toro2/gkr/n100_cfl0.45",
+  "left": [1, -2, 0.4],
+  "right": [1, 2, 0.4],
+  "output_times": []
+}

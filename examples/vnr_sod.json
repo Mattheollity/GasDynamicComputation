@@ -1,0 +1,10 @@
+{
+  "simulation": {"dimension": 1, "t_end": 0.25, "cfl": 0.3},
+  "physics": {"eos": "ideal_gas", "gamma": 1.4},
+  "grid": {"x_min": 0.0, "x_max": 1.0, "cells": 200, "ghost_cells": 2},
+  "initial_condition": {"type": "toro1", "x0": 0.5},
+  "scheme": {"type": "vnr", "viscosity_quadratic": 2.0, "viscosity_linear": 0.0},
+  "time": {"integrator": "cross"},
+  "boundary_conditions": {"type": "outflow"},
+  "output": {"directory": "results/vnr_sod", "times": [0.0, 0.10, 0.25]}
+}

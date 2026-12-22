@@ -1,4 +1,6 @@
 #include "CFDToolkit.hpp"
+#include "ScalarRun.hpp"
+#include "ScalarScheme.hpp"
 #include "RegularMesh.hpp"
 #include "OutflowBoundary.hpp"
 #include "PeriodicBoundary.hpp"
@@ -16,6 +18,9 @@
 #include "Reference.hpp"
 #include "ExactRiemann.hpp"
 #include "HLLRiemann.hpp"
+#include "HLLCRiemann.hpp"
+#include "RoeRiemann.hpp"
+#include "OsherRiemann.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -29,11 +34,49 @@
 #include <stdexcept>
 namespace cfd {
 namespace {
-std::unique_ptr<Boundary> makeBoundary(const std::string& type) {
+class MixedBoundary final : public Boundary {
+public:
+    MixedBoundary(bool leftReflect, bool rightReflect)
+        : leftReflect_(leftReflect), rightReflect_(rightReflect) {}
+    void apply(SimulationState& state, const Mesh& mesh) const override {
+        const int n = mesh.cells();
+        for (int j = 1; j <= mesh.ghost(); ++j) {
+            const int l = leftReflect_ ? j-1 : 0;
+            const int r = rightReflect_ ? n-j : n-1;
+            state.density[-j] = state.density[l];
+            state.energy[-j] = state.energy[l];
+            state.momentum[-j] = (leftReflect_ ? -1 : 1)*state.momentum[l];
+            state.density[n+j-1] = state.density[r];
+            state.energy[n+j-1] = state.energy[r];
+            state.momentum[n+j-1] = (rightReflect_ ? -1 : 1)*state.momentum[r];
+        }
+    }
+private:
+    bool leftReflect_, rightReflect_;
+};
+// CHECK: BOUNDARY
+std::unique_ptr<Boundary> makeBoundary(const std::string& type, const std::string& right) {
+    if (!right.empty() && right != type)
+        return std::make_unique<MixedBoundary>(type == "reflect", right == "reflect");
     if(type=="outflow" || type=="transmissive") return std::make_unique<OutflowBoundary>();
     if(type=="periodic") return std::make_unique<PeriodicBoundary>();
     if(type=="reflect") return std::make_unique<ReflectBoundary>();
     throw std::invalid_argument("unknown boundary");
+}
+bool isHighOrder(const std::string& scheme) {
+    return scheme == "eno3" || scheme == "weno5" || scheme == "eno" || scheme == "weno";
+}
+bool isCross(const std::string& scheme) {
+    return scheme == "vnr" || scheme.rfind("cross_q", 0) == 0;
+}
+// CHECK: RIEMANN_FACTORY
+const Riemann& makeRiemann(const RunConfig& config, const ExactRiemann& exact, const HLLRiemann& hll, const HLLCRiemann& hllc, const RoeRiemann& roe, const OsherRiemann& osher) {
+    if (config.solver == "exact" || (config.solver == "none" && (isCross(config.scheme) || config.scheme.rfind("maccormack",0)==0))) return exact;
+    if (config.solver == "hll") return hll;
+    if (config.solver == "hllc") return hllc;
+    if (config.solver == "roe" || config.solver == "roe_nofix") return roe;
+    if (config.solver == "osher") return osher;
+    throw std::invalid_argument("unsupported Riemann solver");
 }
 std::string timestamp() {
     const auto now=std::chrono::system_clock::now();
@@ -110,23 +153,24 @@ std::string timeName(double time) {
 class CFDToolkit::Implementation {
 public:
     explicit Implementation(RunConfig config) : config_(std::move(config)), physics_(config_.gamma),
-        mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells)),
-        initial_(config_.caseName,config_.left,config_.right,config_.split),
-        exactRiemann_(physics_),hllRiemann_(physics_),
-        riemann_(config_.solver == "hll" ? static_cast<const Riemann&>(hllRiemann_) : static_cast<const Riemann&>(exactRiemann_)),
+        mesh_(config_.xMin,config_.xMax,static_cast<int>(config_.cells),isHighOrder(config_.scheme) ? 3 : 2),
+        initial_(!config_.examInput.empty() && config_.caseName != "smooth" ? "riemann" : config_.caseName,config_.left,config_.right,config_.split),
+        exactRiemann_(physics_),hllRiemann_(physics_),hllcRiemann_(physics_),
+        roeRiemann_(physics_,config_.solver!="roe_nofix"),osherRiemann_(physics_),
+        riemann_(makeRiemann(config_, exactRiemann_, hllRiemann_, hllcRiemann_,roeRiemann_,osherRiemann_)),
         reference_(initial_,physics_,exactRiemann_),
         output_(mesh_,physics_,io_,reference_) {
-        if(config_.solver != "exact" && config_.solver != "hll") throw std::invalid_argument("unsupported Riemann solver");
         if(config_.scheme=="godunov") scheme_=std::make_unique<GodunovScheme>(physics_,riemann_);
         else if(config_.scheme=="gk") scheme_=std::make_unique<GodunovKolganScheme>(physics_,riemann_);
         else if(config_.scheme=="gkr") scheme_=std::make_unique<GodunovKolganRodionovScheme>(physics_,riemann_);
-        else if(config_.scheme=="eno") scheme_=std::make_unique<ENOScheme>(physics_,riemann_);
-        else if(config_.scheme=="weno") scheme_=std::make_unique<WENOScheme>(physics_,riemann_);
-        else if(config_.scheme=="limited") scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
-        else if(config_.scheme=="maccormack") scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_);
-        else if(config_.scheme=="vnr") scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic");
+        else if(config_.scheme=="eno" || config_.scheme=="eno3") scheme_=std::make_unique<ENOScheme>(physics_,riemann_,config_.characteristic);
+        else if(config_.scheme=="weno" || config_.scheme=="weno5") scheme_=std::make_unique<WENOScheme>(physics_,riemann_,config_.characteristic);
+        else if((config_.scheme=="limited" || config_.scheme=="semenov")) scheme_=std::make_unique<LimitedReconstructionScheme>(physics_,riemann_);
+        else if(config_.scheme.rfind("maccormack",0)==0) scheme_=std::make_unique<MacCormackScheme>(physics_,riemann_,config_.maccormackKappa,config_.maccormackAlternate);
+        else if(isCross(config_.scheme)) scheme_=std::make_unique<CrossScheme>(physics_,riemann_,config_.viscosityLinear,config_.viscosityQuadratic,config_.boundary=="reflect",config_.boundary=="periodic",config_.crossEnergy);
         else throw std::invalid_argument("unknown scheme");
-        boundary_=makeBoundary(config_.boundary);
+        boundary_=makeBoundary(config_.boundary, config_.rightBoundary);
+        if (config_.profileParts) static_cast<HighOrderScheme&>(*scheme_).enableProfiling();
         config_.left=initial_.leftState();
         config_.right=initial_.rightState();
     }
@@ -144,7 +188,7 @@ public:
             config_.output=candidate.string();
         }
         fs::create_directories(config_.output);
-        const bool cross=config_.scheme=="vnr";
+        const bool cross=isCross(config_.scheme);
         SimulationState state= cross ? initializer_.createLagrangian(initial_,mesh_,physics_)
                                      : initializer_.create(initial_,mesh_,physics_);
         if(cross) {
@@ -184,7 +228,12 @@ public:
             config_.output=branch.string();
             fs::copy_file(fs::path(rootDirectory)/configName,branch/"effective_config.json");
         }
-        archiveParameters(rootDirectory,config_.taskDirectory,
+        if (!config_.examInput.empty()) {
+            const auto destination = fs::absolute(fs::path(config_.output)/"input.ini");
+            if (fs::path(config_.examInput).lexically_normal() != destination.lexically_normal())
+                fs::copy_file(config_.examInput, destination, fs::copy_options::overwrite_existing);
+            fs::remove(fs::path(config_.output)/"run_info.txt");
+        } else archiveParameters(rootDirectory,config_.taskDirectory,
             config_.resumeDirectory.empty()?"parameters_initial":("parameters_resume_step_"+std::to_string(config_.resumeStep)));
         struct Writer final : Output {
             SimulationOutput& output;
@@ -195,27 +244,39 @@ public:
             std::size_t offset;
             std::size_t every;
             std::size_t writes=0;
+            double ioSeconds=0;
+            double finalTime;
+            bool exam;
             Writer(SimulationOutput& o, IO& i, const std::string& d, bool c,
-                   std::string method,std::size_t start,std::size_t interval)
-                :output(o),io(i),directory(d),cross(c),scheme(std::move(method)),offset(start),every(interval){}
+                   std::string method,std::size_t start,std::size_t interval,double end,bool examMode)
+                :output(o),io(i),directory(d),cross(c),scheme(std::move(method)),offset(start),every(interval),finalTime(end),exam(examMode){}
             void checkpoint(const Mesh& mesh,const SimulationState& state,std::size_t step) override {
                 const std::size_t absolute=offset+step;
-                if(absolute%every==0)saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
+                if(every && absolute%every==0) {
+                    const auto begin=std::chrono::steady_clock::now();
+                    saveCheckpoint(directory,mesh,state,cross,absolute,scheme);
+                    ioSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+                }
             }
             void write(const Mesh& mesh,const SimulationState& state) override {
-                const std::string suffix=timeName(state.time)+".csv";
+                const auto begin=std::chrono::steady_clock::now();
+                const std::string suffix=exam && state.time==finalTime ? "final.csv" : "t_"+timeName(state.time)+".csv";
                 if(cross) {
-                    output.saveLagrangian(directory+"/profile_t_"+suffix,mesh,state);
-                    output.saveLagrangianNodes(directory+"/nodes_t_"+suffix,mesh,state);
-                } else output.save(directory+"/profile_t_"+suffix,state);
+                    output.saveLagrangian(directory+"/profile_"+suffix,mesh,state);
+                    output.saveLagrangianNodes(directory+"/nodes_"+suffix,mesh,state);
+                } else output.save(directory+"/profile_"+suffix,state);
                 ++writes;
+                ioSeconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
             }
-        } writer(output_,io_,config_.output,cross,config_.scheme,stepOffset,config_.checkpointEvery);
-        saveCheckpoint(config_.output,grid,state,cross,stepOffset,config_.scheme);
+        } writer(output_,io_,config_.output,cross,config_.scheme,stepOffset,config_.checkpointEvery,config_.endTime,!config_.examInput.empty());
+        if(config_.checkpointEvery) saveCheckpoint(config_.output,grid,state,cross,stepOffset,config_.scheme);
         SolveParameters parameters;
         parameters.startTime=config_.startTime;
         parameters.endTime=config_.endTime;
         parameters.cfl=config_.cfl;
+        if(config_.spatial5TimeStep) parameters.cfl*=std::pow(grid.dx(),2.0/3);
+        parameters.retryRejectedSteps=config_.examInput.empty();
+        parameters.stepOffset=stepOffset;
         parameters.minDt=config_.minDt;
         parameters.maxDt=config_.maxDt;
         parameters.threads=config_.threads;
@@ -224,23 +285,56 @@ public:
         parameters.output=&writer;
         class BoundedScheme final : public Scheme {
         public:
-            BoundedScheme(const Physics& p,const Riemann& r,const Scheme& inner,const Boundary& boundary)
-                :Scheme(p,r),inner_(inner),boundary_(boundary){}
+            BoundedScheme(const Physics& p,const Riemann& r,const Scheme& inner,const Boundary& boundary,bool highOrder)
+                :Scheme(p,r),inner_(inner),boundary_(boundary),highOrder_(highOrder){}
             void evaluate(Step& step) const override {
-                boundary_.apply(step.state,step.mesh);
+                step.boundary=&boundary_;
+                if (!highOrder_) boundary_.apply(step.state,step.mesh);
                 inner_.evaluate(step);
+                if (highOrder_) return;
                 for(int i=0;i<step.mesh.cells();++i)
                     physics_.primitive({step.state.density[i],step.state.momentum[i],step.state.energy[i]});
             }
         private:
             const Scheme& inner_;
             const Boundary& boundary_;
-        } bounded(physics_,riemann_,*scheme_,*boundary_);
+            bool highOrder_;
+        } bounded(physics_,riemann_,*scheme_,*boundary_,isHighOrder(config_.scheme));
         const auto computeStart=std::chrono::steady_clock::now();
         ComputationTask task{grid, state, parameters};
         const std::size_t steps = cross ? scheme_->solve(task)
                                         : bounded.solve(task);
-        const double computeSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-computeStart).count();
+        const double computeSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-computeStart).count()-writer.ioSeconds;
+        if (!config_.examInput.empty()) {
+            if (isHighOrder(config_.scheme))
+                static_cast<const HighOrderScheme&>(*scheme_).writeDiagnostics(state,grid,*boundary_,
+                    config_.output+"/reconstruction.csv");
+            ResultMetrics result;
+            result.steps=steps;
+            result.time=state.time;
+            result.computeSeconds=computeSeconds;
+            result.outputDirectory=config_.output;
+            result.wallSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            // CHECK: RUN_META
+            std::ofstream info(fs::path(config_.output)/"run_info.txt");
+            info << std::setprecision(17) << "cpu_s=" << computeSeconds << '\n'
+                 << "steps=" << steps << '\n'
+                 << "commit=" << CFD_GIT_COMMIT << '\n'
+                 << "compiler=" << CFD_COMPILER << '\n'
+                 << "flags=" << CFD_BUILD_FLAGS << '\n'
+                 << "date=" << timestamp() << '\n';
+            if (config_.scheme=="semenov")
+                info << "passes=" << static_cast<const LimitedReconstructionScheme&>(*scheme_).passes() << '\n';
+            if (config_.profileParts) {
+                const auto parts=static_cast<const HighOrderScheme&>(*scheme_).timings();
+                info << "profile_parts=true\n"
+                     << "characteristics_s=" << parts.characteristics << '\n'
+                     << "reconstruction_s=" << parts.reconstruction << '\n'
+                     << "flux_s=" << parts.flux << '\n';
+            }
+            if (!info) throw std::runtime_error("cannot write run metadata");
+            return result;
+        }
         if(cross) {
             output_.saveLagrangian(config_.output+"/profile_final.csv",grid,state);
             output_.saveLagrangianNodes(config_.output+"/nodes_final.csv",grid,state);
@@ -260,6 +354,9 @@ private:
     Initial initial_;
     ExactRiemann exactRiemann_;
     HLLRiemann hllRiemann_;
+    HLLCRiemann hllcRiemann_;
+    RoeRiemann roeRiemann_;
+    OsherRiemann osherRiemann_;
     const Riemann& riemann_;
     IO io_;
     Reference reference_;
@@ -269,7 +366,10 @@ private:
     std::unique_ptr<Boundary> boundary_;
     std::unique_ptr<Mesh> moving_;
 };
-CFDToolkit::CFDToolkit(RunConfig config):implementation_(std::make_unique<Implementation>(std::move(config))){}
+CFDToolkit::CFDToolkit(RunConfig config) {
+    if (scalarTest(config.caseName)) scalarConfig_=std::move(config);
+    else implementation_=std::make_unique<Implementation>(std::move(config));
+}
 CFDToolkit::~CFDToolkit()=default;
-ResultMetrics CFDToolkit::run(){return implementation_->run();}
+ResultMetrics CFDToolkit::run(){return scalarConfig_ ? runScalar(*scalarConfig_) : implementation_->run();}
 }

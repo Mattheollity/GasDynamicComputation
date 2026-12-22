@@ -1,0 +1,20 @@
+{
+  "case": "toro2",
+  "scheme": "gkr",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "outflow",
+  "cells": 100,
+  "cfl": 0.45,
+  "time": 0.15,
+  "steps": 92,
+  "fallbacks": 0,
+  "l1_density": 0.01326384234267896,
+  "tv_excess": 0.01413014175537231,
+  "tv_exact": 1.956295763586375,
+  "mass": 0.4000063982928146,
+  "momentum": -3.122502256758253e-17,
+  "energy": 0.9600313273430194,
+  "wall_seconds": 0.005744931,
+  "compute_seconds": 0.004582302999999999
+}

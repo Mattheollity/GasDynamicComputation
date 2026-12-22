@@ -1,0 +1,20 @@
+{
+  "case": "smooth",
+  "scheme": "gk",
+  "solver": "exact",
+  "integrator": "euler",
+  "boundary": "periodic",
+  "cells": 200,
+  "cfl": 0.9,
+  "time": 1,
+  "steps": 517,
+  "fallbacks": 0,
+  "l1_density": 0.004951704417711199,
+  "tv_excess": 0.02701108075382241,
+  "tv_exact": 0.7935857432155345,
+  "mass": 0.9999999999999996,
+  "momentum": 0.9999999999999999,
+  "energy": 3.000000000000002,
+  "wall_seconds": 0.042190024,
+  "compute_seconds": 0.04082215899999995
+}

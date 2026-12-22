@@ -1,0 +1,13 @@
+[ 12%] Built target cfd_mesh
+[ 12%] Built target cfd_physics
+[ 19%] Built target cfd_filesystem
+[ 25%] Built target cfd_boundary
+[ 32%] Built target cfd_parallel
+[ 38%] Built target cfd_time
+[ 45%] Built target cfd_initial
+[ 51%] Built target cfd_riemann
+[ 61%] Built target cfd_io
+[ 67%] Built target cfd_schemes
+[ 87%] Built target cfd_cfdtoolkit
+[100%] Built target cfdtoolkit
+[100%] Built target cfd_verification

@@ -1,9 +1,9 @@
 #pragma once
-#include "Scheme.hpp"
+#include "HighOrderScheme.hpp"
 namespace cfd {
-class WENOScheme final : public Scheme {
+class WENOScheme final : public HighOrderScheme {
 public:
-    using Scheme::Scheme;
-    void evaluate(Step& step) const override;
+    WENOScheme(const Physics& p, const Riemann& r, bool characteristic = true)
+        : HighOrderScheme(p,r,ReconstructionMethod::WENO5,characteristic) {}
 };
 }
